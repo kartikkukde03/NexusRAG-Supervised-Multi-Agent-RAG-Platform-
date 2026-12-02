@@ -1,6 +1,7 @@
 [server]
 fileWatcherType = "none"
 headless = true
+maxUploadSize = 5
 
 [browser]
 gatherUsageStats = false
