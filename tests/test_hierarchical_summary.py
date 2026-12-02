@@ -1,7 +1,9 @@
+import os
+import tempfile
 import unittest
 from types import SimpleNamespace
 
-from src.agents.summary_agent import DocumentSummaryAgent
+from src.agents.summary_agent import DEFAULT_SUMMARY_DB_PATH, DocumentSummaryAgent
 from src.orchestration.graph import MultiAgentRAGGraph
 
 
@@ -33,6 +35,10 @@ class _FakeVectorStore:
 
 class TestHierarchicalDocumentSummary(unittest.TestCase):
     def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.test_db = os.path.join(self.temp_dir.name, "summary_test.sqlite3")
+        DocumentSummaryAgent.set_default_db_path(self.test_db)
+
         self.sample_chunks = [
             {
                 "filename": "regulations.pdf",
@@ -84,6 +90,10 @@ class TestHierarchicalDocumentSummary(unittest.TestCase):
                 "content": "Rule 7: Unauthorized construction incurs penalty up to 3 times standard fees.",
             },
         ]
+
+    def tearDown(self):
+        DocumentSummaryAgent.set_default_db_path(DEFAULT_SUMMARY_DB_PATH)
+        self.temp_dir.cleanup()
 
     def test_partition_chunks_clusters_by_section_and_bounds(self):
         agent = DocumentSummaryAgent(vectorstore=None, llm_invoker=None)
@@ -188,6 +198,37 @@ class TestHierarchicalDocumentSummary(unittest.TestCase):
         # Verify start and end span
         self.assertEqual(clusters[0]["page_start"], 1)
         self.assertEqual(clusters[-1]["page_end"], 400)
+
+    def test_persistent_sqlite_caching_across_instances(self):
+        """Verify summary persists in SQLite database across separate agent instances."""
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            test_db = os.path.join(tmpdir, "test_summary.sqlite3")
+            fake_vs = _FakeVectorStore(self.sample_chunks)
+            mock_llm = _FakeChatModel([
+                "- Section 1 notes.",
+                "- Section 2 notes.",
+                "# Executive Summary\n\nPersistent summary stored in SQLite [S1].",
+            ])
+
+            # Instance 1: Computes and saves into SQLite
+            agent1 = DocumentSummaryAgent(vectorstore=fake_vs, llm_invoker=mock_llm, db_path=test_db)
+            summary1 = agent1.summarize_document("regulations.pdf")
+            self.assertIn("Persistent summary stored in SQLite", summary1)
+            self.assertEqual(len(mock_llm.invocations), 3)
+
+            # Instance 2: New agent instance, empty memory cache, exhausted LLM (0 invocations permitted)
+            exhausted_llm = _FakeChatModel([])
+            agent2 = DocumentSummaryAgent(vectorstore=fake_vs, llm_invoker=exhausted_llm, db_path=test_db)
+            summary2 = agent2.summarize_document("regulations.pdf")
+            self.assertEqual(summary1, summary2)
+            self.assertEqual(len(exhausted_llm.invocations), 0)
+
+            # Also verify cached evidence chunks retrieval without LLM
+            evidence2 = agent2.gather_full_document_evidence("regulations.pdf")
+            self.assertGreater(len(evidence2), 0)
 
 
 if __name__ == "__main__":

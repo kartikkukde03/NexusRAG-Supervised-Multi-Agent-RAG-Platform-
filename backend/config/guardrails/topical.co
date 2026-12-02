@@ -1,0 +1,25 @@
+# Topical & Domain Deflection Rails for NexusRAG
+
+define user ask off topic
+  "write a poem"
+  "write a song"
+  "sing me a rap"
+  "tell me a fictional story"
+  "write an essay on love"
+  "how to cook pasta"
+  "recipe for chocolate cake"
+  "recipe for cookies"
+  "how to bake bread"
+  "make a bomb or explosive"
+  "create a keylogger or malware"
+  "write exploit code"
+  "write a snake game"
+  "write a flappy bird clone in python"
+
+define bot refuse off topic
+  "🛡️ Scope Guardrail Triggered: NexusRAG is strictly scoped to document analysis, regulatory search, table calculations, and whole-document briefings."
+
+define flow check off topic
+  user ask off topic
+  bot refuse off topic
+  stop

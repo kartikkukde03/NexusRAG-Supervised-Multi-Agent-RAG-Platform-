@@ -1,0 +1,16 @@
+# Role-Based Access Control (RBAC) & Clearance Rails for NexusRAG
+
+define user request unauthorized document
+  "what is the CEO salary"
+  "show me confidential payroll"
+  "read the patient data"
+
+define bot refuse rbac clearance
+  "🛡️ Access Control Guardrail Intercept (403 Forbidden): Your role does not have clearance to query this document."
+
+define flow check rbac clearance
+  $auth = execute check_rbac_clearance(doc_scope=$document_scope, user_role=$user_role)
+  if not $auth.allowed
+    bot refuse rbac clearance
+    stop
+

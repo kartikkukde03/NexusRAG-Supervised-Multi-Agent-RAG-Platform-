@@ -1,0 +1,49 @@
+services:
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: nexusrag-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:8501
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  ui-streamlit:
+    build:
+      context: ./frontend/streamlit
+      dockerfile: Dockerfile
+    container_name: nexusrag-streamlit
+    ports:
+      - "8501:8501"
+    environment:
+      - API_BASE_URL=http://api:8000
+      - USE_API_BACKEND=true
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Future React / Next.js UI drops into ./frontend/web and talks to http://api:8000/api/v1/*
+  # ui-nextjs:
+  #   build:
+  #     context: ./frontend/web
+  #     dockerfile: Dockerfile
+  #   ports:
+  #     - "3000:3000"
+  #   environment:
+  #     - NEXT_PUBLIC_API_URL=http://localhost:8000
+  #   depends_on:
+  #     api:
+  #       condition: service_healthy

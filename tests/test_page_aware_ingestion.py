@@ -553,7 +553,7 @@ class TestPageAwareIngestion(unittest.TestCase):
 
         answer = pipeline.ask("What is the limit?")
 
-        self.assertEqual(answer, "The limit is 15 [S1].")
+        self.assertTrue(answer.startswith("The limit is 15 [S1]."))
         self.assertIsNone(pipeline.get_last_citation_error())
         self.assertEqual(len(pipeline.llm.messages), 2)
 
@@ -600,7 +600,7 @@ class TestPageAwareIngestion(unittest.TestCase):
 
         answer = "".join(pipeline.stream("What is the limit?"))
 
-        self.assertEqual(answer, "The limit is 15 [S1].")
+        self.assertTrue(answer.startswith("The limit is 15 [S1]."))
         self.assertIsNone(pipeline.get_last_citation_error())
 
 

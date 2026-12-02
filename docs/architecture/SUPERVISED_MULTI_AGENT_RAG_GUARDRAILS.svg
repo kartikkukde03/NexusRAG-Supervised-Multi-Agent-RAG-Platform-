@@ -1,0 +1,271 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 1320" width="100%" height="100%">
+  <defs>
+    <!-- Grid Pattern matching user's diagram -->
+    <pattern id="lightGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#e2e8f0" stroke-width="0.8"/>
+    </pattern>
+
+    <!-- Drop Shadow -->
+    <filter id="softShadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+
+    <!-- Arrow Markers -->
+    <marker id="arr-gray" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#64748b"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#ef4444"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#10b981"/>
+    </marker>
+  </defs>
+
+  <style>
+    .sys-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 900; font-size: 28px; fill: #0f172a; text-anchor: middle; letter-spacing: -0.5px; }
+    .sys-subtitle { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px; fill: #64748b; text-anchor: middle; }
+    .tier-lbl { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 800; font-size: 11px; fill: #334155; letter-spacing: 1px; text-transform: uppercase; }
+    .node-text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 700; font-size: 15px; fill: #ffffff; text-anchor: middle; }
+    .sub-text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 11px; text-anchor: middle; font-weight: 500; }
+    .edge-text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 11px; fill: #475569; font-weight: 600; text-anchor: middle; }
+    .mem-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 11px; font-weight: 800; fill: #0f172a; letter-spacing: 0.5px; text-transform: uppercase; }
+    .mem-item { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 10.5px; fill: #334155; }
+    .mem-bold { font-weight: 700; fill: #0f172a; }
+  </style>
+
+  <!-- Background Canvas -->
+  <rect width="1360" height="1320" fill="#f8fafc"/>
+  <rect width="1360" height="1320" fill="url(#lightGrid)"/>
+
+  <!-- Main System Header -->
+  <text class="sys-title" x="680" y="52">Supervised Multi-Agent RAG System with Guardrails</text>
+  <text class="sys-subtitle" x="680" y="72">Grounded Document Intelligence &#8226; LangGraph Orchestrator &#8226; NVIDIA NeMo Security Boundaries</text>
+
+  <!-- ==================== LEFT MARGIN TIER LABELS ==================== -->
+  <text class="tier-lbl" x="48" y="140">START</text>
+  <text class="tier-lbl" x="48" y="245">INPUT GUARDRAILS</text>
+  <text class="tier-lbl" x="48" y="385">PLANNING LAYER</text>
+  <text class="tier-lbl" x="48" y="530">RETRIEVAL LAYER</text>
+  <text class="tier-lbl" x="48" y="740">PROCESSING &amp;</text>
+  <text class="tier-lbl" x="48" y="756">DRAFTING LAYER</text>
+  <text class="tier-lbl" x="48" y="990">VERIFICATION &amp;</text>
+  <text class="tier-lbl" x="48" y="1006">OUTPUT GUARDRAILS</text>
+  <text class="tier-lbl" x="48" y="1215">FINAL OUTPUT</text>
+
+  <!-- Vertical separator line -->
+  <line x1="205" y1="95" x2="205" y2="1260" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="3,3"/>
+
+
+  <!-- ==================== 1. START TIER ==================== -->
+  <g transform="translate(520, 115)" filter="url(#softShadow)">
+    <rect width="320" height="42" rx="10" fill="#0284c7" stroke="#0369a1" stroke-width="1.5"/>
+    <text class="node-text" x="160" y="26">[User Question + User Role + Session ID]</text>
+  </g>
+
+  <!-- Arrow: Start -> Input Guardrails -->
+  <path d="M 680 157 L 680 195" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arr-gray)"/>
+
+
+  <!-- ==================== 2. INPUT GUARDRAIL LAYER ==================== -->
+  <!-- Main Guardrail Card -->
+  <g transform="translate(470, 195)" filter="url(#softShadow)">
+    <rect width="420" height="44" rx="10" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5"/>
+    <text class="node-text" x="210" y="27">🛡️ InputGuardrailAgent (NVIDIA NeMo)</text>
+  </g>
+
+  <!-- Dashed Tool Box: Input Policies -->
+  <g transform="translate(360, 245)">
+    <rect width="640" height="42" rx="8" fill="#fef2f2" stroke="#f87171" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <text class="sub-text" x="320" y="26" fill="#991b1b">
+      ⚙️ Routine: self_check_input() (Jailbreak Detection) &#8226; topical.co (Domain Scope) &#8226; check_rbac_clearance() &#8226; mask_sensitive_pii()
+    </text>
+  </g>
+
+  <!-- Rejection Branch (Right Exit) -->
+  <path d="M 890 217 L 990 217" stroke="#ef4444" stroke-width="1.8" stroke-dasharray="3,3" fill="none" marker-end="url(#arr-red)"/>
+  <rect x="910" y="202" width="65" height="16" rx="3" fill="#ffffff" stroke="#fca5a5" stroke-width="0.8"/>
+  <text class="edge-text" x="942" y="214" fill="#dc2626" font-size="10px">Denied</text>
+
+  <g transform="translate(995, 197)" filter="url(#softShadow)">
+    <rect width="260" height="40" rx="8" fill="#450a0a" stroke="#ef4444" stroke-width="1.2"/>
+    <text class="node-text" x="130" y="25" font-size="12px" fill="#fca5a5">⛔ Blocked / Rejection Notice</text>
+  </g>
+  <text class="edge-text" x="1125" y="252" fill="#991b1b" font-size="10px">(Prompt Injection or RBAC Denied &#8226; Zero Cost)</text>
+
+  <!-- Arrow: Guardrails -> Planner (Pass) -->
+  <path d="M 680 287 L 680 345" stroke="#16a34a" stroke-width="2" fill="none" marker-end="url(#arr-green)"/>
+  <rect x="635" y="303" width="90" height="18" rx="4" fill="#f0fdf4" stroke="#86efac" stroke-width="0.8"/>
+  <text class="edge-text" x="680" y="316" fill="#15803d">&#10004; Clearance Passed</text>
+
+
+  <!-- ==================== 3. PLANNING LAYER ==================== -->
+  <!-- Planner Card -->
+  <g transform="translate(480, 345)" filter="url(#softShadow)">
+    <rect width="400" height="44" rx="10" fill="#f59e0b" stroke="#d97706" stroke-width="1.5"/>
+    <text class="node-text" x="200" y="27">🎯 PlannerAgent</text>
+  </g>
+
+  <!-- Dashed Box: Planner Routine -->
+  <g transform="translate(400, 395)">
+    <rect width="560" height="38" rx="8" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <text class="sub-text" x="280" y="24" fill="#92400e">
+      ⚙️ Routine: plan() &#8226; reformulate_query() (Pronoun Resolution) &#8226; route_subtasks()
+    </text>
+  </g>
+
+
+  <!-- ==================== 4. RETRIEVAL LAYER ==================== -->
+  <!-- Connector Lines from Planner -->
+  <!-- Left: intent == 'full_doc' -->
+  <path d="M 540 433 L 540 465 L 390 465 L 390 500" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arr-gray)"/>
+  <rect x="330" y="454" width="120" height="18" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+  <text class="edge-text" x="390" y="467">intent == 'full_doc'</text>
+
+  <!-- Right: intent == 'standard' / 'section' -->
+  <path d="M 820 433 L 820 465 L 940 465 L 940 500" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arr-gray)"/>
+  <rect x="850" y="454" width="180" height="18" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+  <text class="edge-text" x="940" y="467">intent == 'standard' / 'section'</text>
+
+  <!-- DocumentSummaryAgent Card (Purple) -->
+  <g transform="translate(240, 500)" filter="url(#softShadow)">
+    <rect width="300" height="44" rx="10" fill="#8b5cf6" stroke="#7c3aed" stroke-width="1.5"/>
+    <text class="node-text" x="150" y="27">📄 DocumentSummaryAgent</text>
+  </g>
+
+  <!-- Dashed Box: Summary Agent -->
+  <g transform="translate(210, 550)">
+    <rect width="360" height="44" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <text class="sub-text" x="180" y="20" fill="#5b21b6">⚙️ Section-Aware Hierarchical Map-Reduce</text>
+    <text class="sub-text" x="180" y="35" fill="#6d28d9">(100% Chunks partitioned into 3-4 volume clusters)</text>
+  </g>
+
+  <!-- ResearchAgent & EvidenceAnalyst Card (Cyan) -->
+  <g transform="translate(740, 500)" filter="url(#softShadow)">
+    <rect width="400" height="44" rx="10" fill="#0284c7" stroke="#0369a1" stroke-width="1.5"/>
+    <text class="node-text" x="200" y="27">🔍 ResearchAgent &amp; EvidenceAnalyst</text>
+  </g>
+
+  <!-- Dashed Box: Research Tools -->
+  <g transform="translate(710, 550)">
+    <rect width="460" height="44" rx="8" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <text class="sub-text" x="230" y="20" fill="#0369a1">⚙️ Tools: search_documents() &#8226; get_page_range() &#8226; get_section()</text>
+    <text class="sub-text" x="230" y="35" fill="#0284c7">(Hybrid Dense/BM25 Search + CrossEncoder Reranker)</text>
+  </g>
+
+
+  <!-- ==================== 5. PROCESSING & DRAFTING LAYER ==================== -->
+  <!-- 3-Tier Storage Box (Left floating) -->
+  <g transform="translate(210, 680)" filter="url(#softShadow)">
+    <rect width="370" height="120" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2"/>
+    <rect width="370" height="26" rx="8" fill="#f1f5f9"/>
+    <text class="mem-title" x="14" y="18">🗄️ 3-TIER MEMORY &amp; STORAGE ARCHITECTURE</text>
+
+    <text class="mem-item" x="14" y="48"><tspan class="mem-bold">&#8226; Tier 1 (In-Flight):</tspan> WorkflowState blackboard dict per turn</text>
+    <text class="mem-item" x="14" y="70"><tspan class="mem-bold">&#8226; Tier 2 (Session):</tspan> MemorySaver checkpointer (thread_id isolation)</text>
+    <text class="mem-item" x="14" y="92"><tspan class="mem-bold">&#8226; Tier 3 (Permanent):</tspan> ChromaDB (Dense) + SQLite (Full-text &amp; RBAC)</text>
+  </g>
+
+  <!-- Arrow from Research Agent to Processing Layer -->
+  <path d="M 940 594 L 940 640" stroke="#64748b" stroke-width="1.8" fill="none"/>
+  
+  <!-- Branch to TableAgent (Left) -->
+  <path d="M 940 640 L 750 640 L 750 680" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arr-gray)"/>
+  <rect x="705" y="628" width="90" height="18" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+  <text class="edge-text" x="750" y="641">If Table Query</text>
+
+  <!-- Branch to WriterAgent (Right) -->
+  <path d="M 940 640 L 1090 640 L 1090 680" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arr-gray)"/>
+  <rect x="1050" y="628" width="80" height="18" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+  <text class="edge-text" x="1090" y="641">If Text Query</text>
+
+  <!-- TableAgent Card (Red) -->
+  <g transform="translate(635, 680)" filter="url(#softShadow)">
+    <rect width="230" height="44" rx="10" fill="#ef4444" stroke="#dc2626" stroke-width="1.5"/>
+    <text class="node-text" x="115" y="27">📊 TableAgent</text>
+  </g>
+
+  <!-- Dashed Box: Table Tools -->
+  <g transform="translate(605, 730)">
+    <rect width="290" height="44" rx="8" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <text class="sub-text" x="145" y="20" fill="#991b1b">⚙️ Tools: calculate_table_aggregation()</text>
+    <text class="sub-text" x="145" y="35" fill="#b91c1c">&#8226; lookup_table_cell() (Deterministic Python Math)</text>
+  </g>
+
+  <!-- WriterAgent Card (Green) -->
+  <g transform="translate(975, 680)" filter="url(#softShadow)">
+    <rect width="230" height="44" rx="10" fill="#10b981" stroke="#059669" stroke-width="1.5"/>
+    <text class="node-text" x="115" y="27">✍️ WriterAgent</text>
+  </g>
+
+  <!-- Dashed Box: Writer Action -->
+  <g transform="translate(930, 730)">
+    <rect width="320" height="44" rx="8" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <text class="sub-text" x="160" y="20" fill="#065f46">⚡ Action: write_answer_stream()</text>
+    <text class="sub-text" x="160" y="35" fill="#047857">(Streams tokens &amp; structures [S1], [S2] grounded draft)</text>
+  </g>
+
+
+  <!-- ==================== 6. VERIFICATION & OUTPUT GUARDRAILS ==================== -->
+  <!-- Convergence Arrows into CitationAgent -->
+  <path d="M 390 594 L 390 640 L 490 640 L 490 850 L 680 850 L 680 890" stroke="#64748b" stroke-width="1.5" stroke-dasharray="3,3" fill="none"/>
+  <path d="M 750 774 L 750 890" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arr-gray)"/>
+  <path d="M 1090 774 L 1090 850 L 860 850 L 860 890" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arr-gray)"/>
+
+  <!-- CitationAgent Card (Purple) -->
+  <g transform="translate(560, 890)" filter="url(#softShadow)">
+    <rect width="420" height="44" rx="10" fill="#8b5cf6" stroke="#7c3aed" stroke-width="1.5"/>
+    <text class="node-text" x="210" y="27">🛡️ CitationAgent</text>
+  </g>
+
+  <!-- Dashed Box: Citation Tools -->
+  <g transform="translate(500, 940)">
+    <rect width="540" height="38" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <text class="sub-text" x="270" y="24" fill="#5b21b6">
+      ⚙️ Tools: verify_citations() &#8226; format_source_references() (Audits [S1] tags)
+    </text>
+  </g>
+
+  <!-- Arrow: CitationAgent -> NeMo Output Guardrails -->
+  <path d="M 770 978 L 770 1015" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arr-gray)"/>
+
+  <!-- NeMo Output Guardrails Card (Orange) -->
+  <g transform="translate(520, 1015)" filter="url(#softShadow)">
+    <rect width="500" height="44" rx="10" fill="#ea580c" stroke="#c2410c" stroke-width="1.5"/>
+    <text class="node-text" x="250" y="27">🔍 NeMo OutputGuardrailAgent</text>
+  </g>
+
+  <!-- Dashed Box: Output Policies -->
+  <g transform="translate(420, 1065)">
+    <rect width="700" height="44" rx="8" fill="#fff7ed" stroke="#fdba74" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <text class="sub-text" x="350" y="20" fill="#9a3412">⚙️ Routine: self_check_facts() (Groundedness Verification) &#8226; mask_sensitive_pii()</text>
+    <text class="sub-text" x="350" y="35" fill="#c2410c">&#8226; apply_compliance_disclaimer() (Regulatory Audit Notice)</text>
+  </g>
+
+  <!-- Citation / Fact Repair Loop (Red Dashed Arrow back to WriterAgent) -->
+  <path d="M 1020 1037 L 1220 1037 L 1220 702 L 1205 702" stroke="#f43f5e" stroke-width="1.8" stroke-dasharray="4,4" fill="none" marker-end="url(#arr-red)"/>
+  <g transform="translate(1140, 830)">
+    <rect width="130" height="40" rx="6" fill="#fff1f2" stroke="#fda4af" stroke-width="1"/>
+    <text class="edge-text" x="65" y="18" fill="#be123c" font-size="10px">Citation &amp; Fact</text>
+    <text class="edge-text" x="65" y="32" fill="#be123c" font-size="10px">Repair Loop (&lt; 3)</text>
+  </g>
+
+
+  <!-- ==================== 7. FINAL OUTPUT ==================== -->
+  <!-- Arrow: Output Guardrail -> Final Output -->
+  <path d="M 770 1109 L 770 1175" stroke="#16a34a" stroke-width="2.5" fill="none" marker-end="url(#arr-green)"/>
+  <rect x="715" y="1130" width="110" height="20" rx="4" fill="#f0fdf4" stroke="#86efac" stroke-width="0.8"/>
+  <text class="edge-text" x="770" y="1144" fill="#15803d">&#10004; Verified &amp; Clean</text>
+
+  <!-- Final Output Pill (Emerald Green) -->
+  <g transform="translate(480, 1175)" filter="url(#softShadow)">
+    <rect width="580" height="52" rx="14" fill="#047857" stroke="#065f46" stroke-width="1.5"/>
+    
+    <!-- Checkmark Icon -->
+    <rect x="18" y="13" width="26" height="26" rx="6" fill="#10b981"/>
+    <path d="M 23 26 L 29 32 L 39 19" stroke="#ffffff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text class="node-text" x="310" y="32" font-size="16px">Verified Safe Answer with Citations [S1, S2] &amp; Disclaimer</text>
+  </g>
+
+</svg>
