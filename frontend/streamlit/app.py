@@ -6,9 +6,13 @@ import uuid
 import streamlit as st
 from dotenv import load_dotenv
 
+import os
+
 load_dotenv()
 
-WORKSPACE_ROLE = "admin"
+def _rbac_ui_enabled() -> bool:
+    val = os.getenv("SHOW_RBAC_CONTROLS", "true").strip().lower()
+    return val not in {"0", "false", "no"}
 
 # ── Page config ────────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -531,6 +535,12 @@ def render_trace_panel(trace: dict, cost_info: dict) -> None:
         c2.metric("Latency", f"{cost_meta.get('latency_seconds', 0):.2f}s")
         c3.metric("Cost (USD)", cost_meta.get("formatted_usd", "$0.00000"))
 
+    if details.get("guardrails"):
+        g = details["guardrails"]
+        st.caption(
+            f"**Guardrails:** `{g.get('status')}` · "
+            f"**PII Masked:** `{g.get('pii_masked', False)}`"
+        )
     if details.get("planner"):
         p = details["planner"]
         st.caption(f"**Intent:** `{p.get('intent')}` · **Retrieval query:** `{p.get('retrieval_query')}`")
@@ -540,6 +550,9 @@ def render_trace_panel(trace: dict, cost_info: dict) -> None:
             f"**Strategy:** `{r.get('method', 'Hybrid Search')}` · "
             f"**Chunks retrieved:** `{r.get('chunks_retrieved')}`"
         )
+    if details.get("evidence_analyst"):
+        ea = details["evidence_analyst"]
+        st.caption(f"**Expanded query:** `{ea.get('expansion_query')}`")
     if details.get("table_analyst"):
         st.caption(f"**Deterministic calculation:** `{details['table_analyst'].get('output')}`")
     if details.get("citation_validator"):
@@ -563,6 +576,28 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
+    if _rbac_ui_enabled():
+        st.markdown('<div class="sidebar-label">Access Role (RBAC)</div>', unsafe_allow_html=True)
+        role_map = {
+            "Admin (All Access)": "admin",
+            "Public / Guest": "public",
+            "Urban Planner": "planner",
+            "HR Manager": "hr",
+            "Medical Officer": "medical",
+            "Legal Lead": "legal",
+        }
+        selected_role_label = st.selectbox(
+            "Active role",
+            list(role_map.keys()),
+            index=0,
+            label_visibility="collapsed",
+            help="Enforces SQL/Chroma pre-retrieval clearance and department isolation.",
+        )
+        user_role = role_map[selected_role_label]
+    else:
+        selected_role_label = "Workspace"
+        user_role = "admin"
+
     st.markdown('<div class="sidebar-label">Add Document</div>', unsafe_allow_html=True)
     uploaded_file = st.file_uploader(
         "Upload PDF or DOCX",
@@ -572,6 +607,24 @@ with st.sidebar:
     )
 
     if uploaded_file is not None:
+        if _rbac_ui_enabled():
+            clearance_options = {
+                "General Public (Public)": ("public", "general"),
+                "Urban Planning (Internal)": ("internal", "urban_planning"),
+                "Legal & Regulatory (Internal)": ("internal", "legal"),
+                "HR / Employment (Confidential)": ("confidential", "hr"),
+                "Healthcare / Medical (Confidential)": ("confidential", "medical"),
+            }
+            selected_clearance = st.selectbox(
+                "Clearance & department",
+                list(clearance_options.keys()),
+                index=0,
+                help="Assign security clearance and department tag for RBAC enforcement.",
+            )
+            target_class, target_dept = clearance_options[selected_clearance]
+        else:
+            target_class, target_dept = "public", "general"
+
         if st.button("Upload & Index Document", use_container_width=True, type="primary"):
             progress = st.progress(0, text="Preparing file...")
             try:
@@ -587,9 +640,9 @@ with st.sidebar:
                 upload_res = client.ingest_file(
                     file_bytes=uploaded_file.getvalue(),
                     filename=uploaded_file.name,
-                    classification="public",
-                    department="general",
-                    user_role=WORKSPACE_ROLE,
+                    classification=target_class,
+                    department=target_dept,
+                    user_role=user_role,
                     status_callback=_on_status,
                 )
                 chunk_count = upload_res.get("chunk_count", 0)
@@ -605,7 +658,7 @@ with st.sidebar:
                     {
                         "role": "assistant",
                         "content": (
-                            f"**{uploaded_file.name}** is indexed ({chunk_count} chunks) and ready for questions."
+                            f"**{uploaded_file.name}** is indexed ({chunk_count} chunks · `{target_class}`) and ready for questions."
                         ),
                         "sources": [],
                         "time": ts(),
@@ -619,7 +672,7 @@ with st.sidebar:
     st.markdown('<div class="sidebar-label">Library</div>', unsafe_allow_html=True)
     try:
         client = get_backend_client()
-        doc_records = client.list_documents(user_role=WORKSPACE_ROLE)
+        doc_records = client.list_documents(user_role=user_role)
         backend_online = True
         backend_label = getattr(client, "mode_label", "Connected")
     except Exception:
@@ -716,6 +769,7 @@ top_left, top_right = st.columns([2.9, 1.9])
 
 with top_left:
     dot_class = "live-dot" if backend_online else "live-dot live-dot-idle"
+    role_tag = f" · Role: {html.escape(user_role)}" if _rbac_ui_enabled() else ""
     if st.session_state.doc_ready:
         safe_doc = html.escape(st.session_state.doc_name)
         st.markdown(
@@ -723,7 +777,7 @@ with top_left:
             <div class="scope-title">{safe_doc}</div>
             <div class="scope-sub">
                 <span class="{dot_class}"></span>
-                <span>{st.session_state.chunk_count} chunks · Focused document scope</span>
+                <span>{st.session_state.chunk_count} chunks · Focused scope{role_tag}</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -734,7 +788,7 @@ with top_left:
             <div class="scope-title">All Workspace Documents</div>
             <div class="scope-sub">
                 <span class="{dot_class}"></span>
-                <span>{len(stored)} document(s) · {total_indexed_chunks} chunks indexed</span>
+                <span>{len(stored)} document(s) · {total_indexed_chunks} chunks{role_tag}</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -745,7 +799,7 @@ with top_left:
             <div class="scope-title">Document Workspace</div>
             <div class="scope-sub">
                 <span class="{dot_class}"></span>
-                <span>{'Ready — upload a file to start' if backend_online else 'Backend waking up or offline'}</span>
+                <span>{'Ready — upload a file to start' if backend_online else 'Backend waking up or offline'}{role_tag}</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -995,7 +1049,7 @@ if prompt:
                     chat_history=st.session_state.chat_history,
                     top_k=top_k,
                     document_scope=st.session_state.doc_name if st.session_state.doc_ready else None,
-                    user_role=WORKSPACE_ROLE,
+                    user_role=user_role,
                     session_id=st.session_state.session_id,
                 ):
                     if evt["event"] == "token":

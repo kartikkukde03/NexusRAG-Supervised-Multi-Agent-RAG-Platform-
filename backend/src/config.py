@@ -50,8 +50,8 @@ class Settings(BaseSettings):
     enable_multiagent: bool = True
     enable_guardrails: bool = True
     enable_semantic_guardrail: bool = True
-    enable_nemo_guardrails: bool = False
-    enable_evidence_analyst: bool = False
+    enable_nemo_guardrails: bool = True
+    enable_evidence_analyst: bool = True
 
     # ── Cost & Currency Accounting ─────────────────────────────────────────────
     server_hourly_rate_usd: float = 0.05
