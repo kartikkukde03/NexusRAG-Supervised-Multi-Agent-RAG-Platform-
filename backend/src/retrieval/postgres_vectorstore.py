@@ -341,14 +341,21 @@ class PostgresVectorStore:
             LIMIT %s;
         """
 
-        terms = re.findall(r"\w+", query_text, flags=re.UNICODE)
-        sparse_query_text = " ".join(dict.fromkeys(terms)) or query_text
-        fts_clauses = list(where_clauses) + ["search_tsv @@ plainto_tsquery('english', %s)"]
+        stop_words = {
+            "a", "an", "the", "in", "on", "at", "to", "for", "of", "and", "or",
+            "is", "are", "be", "been", "by", "as", "with", "can", "what", "which",
+            "how", "under", "must", "if", "that", "this", "from", "it", "its",
+            "does", "do", "shall", "may", "please", "explain", "tell", "me",
+        }
+        raw_terms = list(dict.fromkeys(re.findall(r"\w+", query_text, flags=re.UNICODE)))
+        terms = [t for t in raw_terms if t.lower() not in stop_words] or raw_terms
+        sparse_query_text = " OR ".join(terms[:12]) if terms else query_text
+        fts_clauses = list(where_clauses) + ["search_tsv @@ websearch_to_tsquery('english', %s)"]
         fts_where_sql = "WHERE " + " AND ".join(fts_clauses)
         sparse_sql = f"""
             SELECT id, filename, chunk_index, page_number, section,
                    content_type, classification, content, metadata_json,
-                   ts_rank_cd(search_tsv, plainto_tsquery('english', %s)) AS bm25_score
+                   ts_rank_cd(search_tsv, websearch_to_tsquery('english', %s)) AS bm25_score
             FROM document_chunks
             {fts_where_sql}
             ORDER BY bm25_score DESC

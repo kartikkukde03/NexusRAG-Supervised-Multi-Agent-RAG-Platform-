@@ -11,9 +11,21 @@ Tools (per architecture_plan.md):
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+import inspect
+from typing import Any, Callable, Dict, List, Optional
 from langchain_core.tools import tool
 from src.guardrails.nemo_guardrail import AccessControlGuardrail
+
+
+def _call_with_role(fn: Callable[..., Any], user_role: str, **kwargs: Any) -> Any:
+    """Pass user_role only when the underlying vectorstore method accepts it (preserves test doubles)."""
+    try:
+        params = inspect.signature(fn).parameters
+        if "user_role" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+            kwargs["user_role"] = user_role
+    except (TypeError, ValueError):
+        pass
+    return fn(**kwargs)
 
 
 def create_research_tools(vectorstore: Any) -> List[Any]:
@@ -41,13 +53,17 @@ def create_research_tools(vectorstore: Any) -> List[Any]:
         if document_scope:
             if AccessControlGuardrail.validate_document_clearance(document_scope, user_role):
                 return []
-            res = vectorstore.query(
+            res = _call_with_role(
+                vectorstore.query,
+                user_role,
                 query_text=query,
                 filename=document_scope,
                 top_k=top_k,
             )
         else:
-            res = vectorstore.query_all(
+            res = _call_with_role(
+                vectorstore.query_all,
+                user_role,
                 query_text=query,
                 top_k=top_k,
             )
@@ -77,12 +93,16 @@ def create_research_tools(vectorstore: Any) -> List[Any]:
         if end_p is None:
             if hasattr(vectorstore, "get_document_outline"):
                 try:
-                    end_p = vectorstore.get_document_outline(filename).get("page_count", 500)
+                    end_p = _call_with_role(
+                        vectorstore.get_document_outline, user_role, filename=filename
+                    ).get("page_count", 500)
                 except Exception:
                     end_p = 500
             else:
                 end_p = 500
-        res = vectorstore.query_by_pages(
+        res = _call_with_role(
+            vectorstore.query_by_pages,
+            user_role,
             filename=filename,
             start_page=start_page,
             end_page=end_p,
@@ -108,7 +128,9 @@ def create_research_tools(vectorstore: Any) -> List[Any]:
         """
         if AccessControlGuardrail.validate_document_clearance(filename, user_role):
             return []
-        res = vectorstore.query_by_section(
+        res = _call_with_role(
+            vectorstore.query_by_section,
+            user_role,
             filename=filename,
             section_keyword=section_keyword,
             max_chunks=max_chunks,
@@ -130,7 +152,7 @@ def create_research_tools(vectorstore: Any) -> List[Any]:
         if AccessControlGuardrail.validate_document_clearance(filename, user_role):
             return {"filename": filename, "total_chunks": 0, "page_count": 0, "sections": [], "outline_chunks": []}
         if hasattr(vectorstore, "get_document_outline"):
-            return vectorstore.get_document_outline(filename=filename)
+            return _call_with_role(vectorstore.get_document_outline, user_role, filename=filename)
         return {"filename": filename, "total_chunks": 0, "page_count": 0, "sections": [], "outline_chunks": []}
 
     return [search_documents, get_page_range, get_section, get_document_outline]

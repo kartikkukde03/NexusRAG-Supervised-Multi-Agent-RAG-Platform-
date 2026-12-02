@@ -246,15 +246,26 @@ class DocumentSummaryAgent:
             finally:
                 conn.close()
 
-    def get_all_chunks(self, filename: str) -> List[Dict[str, Any]]:
+    def get_all_chunks(self, filename: str, user_role: str = "public") -> List[Dict[str, Any]]:
         """Retrieve all indexed chunks of a document ordered by page and chunk index."""
         if not self.vectorstore or not filename:
             return []
 
+        import inspect
+
+        def _with_role(fn, **kwargs):
+            try:
+                params = inspect.signature(fn).parameters
+                if "user_role" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+                    kwargs["user_role"] = user_role
+            except (TypeError, ValueError):
+                pass
+            return fn(**kwargs)
+
         # 1. Direct get_all_document_chunks if available
         if hasattr(self.vectorstore, "get_all_document_chunks"):
             try:
-                chunks = self.vectorstore.get_all_document_chunks(filename)
+                chunks = _with_role(self.vectorstore.get_all_document_chunks, filename=filename)
                 if chunks:
                     return chunks
             except Exception as e:
@@ -263,7 +274,7 @@ class DocumentSummaryAgent:
         # 2. Extract from get_document_outline outline_chunks if available
         if hasattr(self.vectorstore, "get_document_outline"):
             try:
-                outline = self.vectorstore.get_document_outline(filename)
+                outline = _with_role(self.vectorstore.get_document_outline, filename=filename)
                 outline_chunks = outline.get("outline_chunks", [])
                 if outline_chunks:
                     return outline_chunks
@@ -273,7 +284,8 @@ class DocumentSummaryAgent:
         # 3. Fallback: query_by_pages
         if hasattr(self.vectorstore, "query_by_pages"):
             try:
-                chunks = self.vectorstore.query_by_pages(
+                chunks = _with_role(
+                    self.vectorstore.query_by_pages,
                     filename=filename,
                     start_page=1,
                     end_page=9999,
@@ -287,7 +299,8 @@ class DocumentSummaryAgent:
         # 4. Fallback: standard semantic query
         if hasattr(self.vectorstore, "query"):
             try:
-                return self.vectorstore.query(
+                return _with_role(
+                    self.vectorstore.query,
                     query_text=filename,
                     filename=filename,
                     top_k=50,
@@ -565,17 +578,17 @@ class DocumentSummaryAgent:
                 f"## 📑 Section Breakdown\n\n{combined_digest}"
             )
 
-    def summarize_document(self, filename: str) -> str:
+    def summarize_document(self, filename: str, user_role: str = "public") -> str:
         """
         Full Hierarchical Map-Reduce whole-document summarization.
-        Uses persistent SQLite and in-memory cache for instant subsequent calls.
+        Uses persistent SQLite/Postgres and in-memory cache for instant subsequent calls.
         """
         cached = self._get_cached_summary(filename)
         if cached and cached.get("summary"):
             logger.info("[DocumentSummaryAgent] Returning cached whole-document summary for %s", filename)
             return cached["summary"]
 
-        all_chunks = self.get_all_chunks(filename)
+        all_chunks = self.get_all_chunks(filename, user_role=user_role)
         if not all_chunks:
             return f"No document content could be retrieved for '{filename}'."
 
@@ -615,6 +628,7 @@ class DocumentSummaryAgent:
         filename: str,
         query: str = "",
         max_total_chunks: int = 18,
+        user_role: str = "public",
     ) -> List[Dict[str, Any]]:
         """
         Gather comprehensive evidence across 100% of the document using section-aware partitioning.
@@ -628,7 +642,7 @@ class DocumentSummaryAgent:
         if cached and cached.get("evidence_chunks"):
             return cached["evidence_chunks"][:max_total_chunks]
 
-        all_chunks = self.get_all_chunks(filename)
+        all_chunks = self.get_all_chunks(filename, user_role=user_role)
         if not all_chunks:
             return []
 

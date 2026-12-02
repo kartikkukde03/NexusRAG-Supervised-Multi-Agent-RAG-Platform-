@@ -313,7 +313,7 @@ def load_all_documents(data_dir: str) -> List[Any]:
                     document.metadata.setdefault("is_loaded_text", True)
                     if document.metadata.get("content_type") == "table":
                         document.metadata["table_title"] = document.metadata.get("table_title") or file_path.name
-                documents.append(document)
+                    documents.append(document)
             except Exception as exc:
                 print(f"[ERROR] Failed to load {extension} file {file_path}: {exc}")
 

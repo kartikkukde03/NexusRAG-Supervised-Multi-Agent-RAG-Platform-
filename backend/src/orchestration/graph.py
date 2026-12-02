@@ -236,6 +236,7 @@ class MultiAgentRAGGraph:
                     filename=resolved_scope,
                     query=query_text,
                     max_total_chunks=max(top_k, 18),
+                    user_role=user_role,
                 )
                 return AccessControlGuardrail.sanitize_retrieved_evidence(res, user_role)
         res = self.research_agent.research(
