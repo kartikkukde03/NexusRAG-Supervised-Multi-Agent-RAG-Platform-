@@ -11,6 +11,7 @@
 [![Supabase](https://img.shields.io/badge/Supabase-Managed_Postgres-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com/)
 [![ChromaDB](https://img.shields.io/badge/ChromaDB-Local_Vector_Store-orange)](https://www.trychroma.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Live Cloud MVP](https://img.shields.io/badge/Live_Demo-nexusrag--ai.streamlit.app-2563EB?logo=streamlit&logoColor=white)](https://nexusrag-ai.streamlit.app)
 
 ---
 
@@ -268,6 +269,8 @@ streamlit run frontend/streamlit/app.py
 * **Interactive Evidence & Telemetry:** Switch between **Answer**, **Sources**, and **Pipeline & Cost** tabs under any reply, or export the session as Markdown.
 
 ### 5. Hosted Cloud MVP (`live-lite` Branch)
+- **Live Demo:** [https://nexusrag-ai.streamlit.app](https://nexusrag-ai.streamlit.app)
+
 To provide a zero-cost, always-accessible live demo URL without hitting paid compute tiers, the hosted MVP deploys from the [`live-lite`](../../tree/live-lite) branch (tagged `v1.0-lite`) on **Render Free (512 MB RAM)** + **Supabase (`pgvector`)** + **Streamlit Community Cloud** using [`render.yaml`](render.yaml) and `backend/requirements-lite.txt` (`EMBEDDING_PROVIDER=gemini`, `ENABLE_RERANKER=false`, `ENABLE_NEMO_GUARDRAILS=false`). Run **`main`** locally or via Docker Compose (`Option A`) to showcase the full-scale engine (100–400+ page PDFs, local CrossEncoder reranking, and NVIDIA NeMo Guardrails). See [`docs/DEPLOY_FREE_STACK.md`](docs/DEPLOY_FREE_STACK.md) for cloud deployment details.
 
 ---

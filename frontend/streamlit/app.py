@@ -37,8 +37,9 @@ html, body, [class*="css"] {
     background-color: #FAF9F7;
 }
 
-.block-container {
-    padding-top: 1.75rem !important;
+[data-testid="stMainBlockContainer"],
+.main .block-container {
+    padding-top: 4.25rem !important;
     padding-bottom: 3rem !important;
     max-width: 960px !important;
 }
@@ -46,8 +47,9 @@ html, body, [class*="css"] {
 #MainMenu { visibility: hidden; }
 footer { visibility: hidden; }
 header[data-testid="stHeader"] {
-    background: rgba(250, 249, 247, 0.85);
+    background: rgba(250, 249, 247, 0.92);
     backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(229, 228, 223, 0.65);
 }
 
 /* ── Sidebar ── */
@@ -56,8 +58,9 @@ header[data-testid="stHeader"] {
     border-right: 1px solid #E5E4DF !important;
 }
 
-[data-testid="stSidebar"] .block-container {
-    padding-top: 1.35rem !important;
+[data-testid="stSidebar"] .block-container,
+[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+    padding-top: 1.25rem !important;
 }
 
 .brand-card {
@@ -282,6 +285,17 @@ header[data-testid="stHeader"] {
     background-color: #F3F2EE !important;
     border: 1px solid #E5E4DF !important;
     box-shadow: none !important;
+}
+
+[data-testid="stChatMessageAvatarUser"] {
+    background-color: #18181B !important;
+    color: #FFFFFF !important;
+}
+
+[data-testid="stChatMessageAvatarAssistant"] {
+    background-color: #EFF6FF !important;
+    color: #1D4ED8 !important;
+    border: 1px solid #BFDBFE !important;
 }
 
 [data-testid="stChatMessage"] p,
