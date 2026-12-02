@@ -185,6 +185,9 @@ class PlannerAgent:
                     "takeaway", "takeaways", "recap", "synopsis", "outline",
                     "breakdown", "highlights", "key points", "entire document",
                     "whole document", "whole file", "all pages",
+                    "what is this document about", "what is the document about",
+                    "what's this document about", "about this document",
+                    "purpose of this document",
                 ]
             )
         )
