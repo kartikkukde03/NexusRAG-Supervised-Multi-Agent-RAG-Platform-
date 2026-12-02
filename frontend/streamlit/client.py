@@ -63,6 +63,8 @@ class HttpBackendClient:
         department: Optional[str],
         user_role: str,
     ) -> Dict[str, Any]:
+        import time
+
         files = {"file": (filename, file_bytes)}
         data: Dict[str, str] = {}
         if classification:
@@ -70,15 +72,46 @@ class HttpBackendClient:
         if department:
             data["department"] = department
 
-        resp = httpx.post(
-            f"{self.base_url}/api/v1/documents/ingest",
+        # Prefer non-blocking async ingestion + polling so large PDFs never hit proxy timeouts
+        async_resp = httpx.post(
+            f"{self.base_url}/api/v1/documents/ingest/async",
             headers=self._headers(user_role),
             files=files,
             data=data,
             timeout=self.timeout_seconds,
         )
-        resp.raise_for_status()
-        return resp.json()
+        if async_resp.status_code == 404:
+            sync_resp = httpx.post(
+                f"{self.base_url}/api/v1/documents/ingest",
+                headers=self._headers(user_role),
+                files={"file": (filename, file_bytes)},
+                data=data,
+                timeout=self.timeout_seconds,
+            )
+            sync_resp.raise_for_status()
+            return sync_resp.json()
+
+        async_resp.raise_for_status()
+        job = async_resp.json()
+        job_id = job["job_id"]
+
+        deadline = time.monotonic() + 600.0
+        while time.monotonic() < deadline:
+            time.sleep(2.0)
+            poll = httpx.get(
+                f"{self.base_url}/api/v1/documents/jobs/{job_id}",
+                headers=self._headers(user_role),
+                timeout=30.0,
+            )
+            poll.raise_for_status()
+            job_state = poll.json()
+            status_val = job_state.get("status")
+            if status_val == "completed":
+                return job_state
+            if status_val == "failed":
+                raise RuntimeError(job_state.get("error") or "Document ingestion failed.")
+
+        raise TimeoutError("Document ingestion timed out after 10 minutes.")
 
     def stream_chat(
         self,

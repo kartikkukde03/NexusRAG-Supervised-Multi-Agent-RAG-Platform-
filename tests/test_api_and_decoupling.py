@@ -79,6 +79,10 @@ class _FakeApiChatService:
             )
         return docs
 
+    def ingest(self, file_path, filename="", classification=None, department=None):
+        time.sleep(0.05)
+        return 42
+
     def ask_result(self, query, chat_history=None, top_k=7, filename=None, user_role="public", session_id=None):
         return AgentQueryResult(
             answer=f"Response for {query} (role={user_role}) [S1].",
@@ -220,6 +224,37 @@ class TestApiAndDecoupling(unittest.TestCase):
             limited_chat = client.post("/api/v1/chat", json={"query": "Two"})
             self.assertEqual(limited_chat.status_code, 429)
             self.assertIn("Retry-After", limited_chat.headers)
+
+    def test_async_background_ingestion_and_job_polling(self):
+        app = create_app(chat_service=_FakeApiChatService(), rate_limit_rpm=0)
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/v1/documents/ingest/async",
+                headers={"X-User-Role": "planner"},
+                files={"file": ("large.pdf", b"%PDF-1.4 fake bytes", "application/pdf")},
+                data={"classification": "internal", "department": "urban_planning"},
+            )
+            self.assertEqual(resp.status_code, 202)
+            job = resp.json()
+            self.assertEqual(job["filename"], "large.pdf")
+            job_id = job["job_id"]
+
+            # Poll until background thread finishes
+            final_state = None
+            for _ in range(25):
+                poll = client.get(f"/api/v1/documents/jobs/{job_id}")
+                self.assertEqual(poll.status_code, 200)
+                final_state = poll.json()
+                if final_state["status"] in {"completed", "failed"}:
+                    break
+                time.sleep(0.05)
+
+            self.assertIsNotNone(final_state)
+            self.assertEqual(final_state["status"], "completed")
+            self.assertEqual(final_state["chunk_count"], 42)
+
+            missing = client.get("/api/v1/documents/jobs/nonexistent")
+            self.assertEqual(missing.status_code, 404)
 
 
 if __name__ == "__main__":

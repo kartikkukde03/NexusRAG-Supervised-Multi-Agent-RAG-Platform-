@@ -39,12 +39,23 @@ class GeminiEmbeddingModel:
         )
 
     def encode(self, texts: List[str], **kwargs) -> np.ndarray:
-        """Embed one or more strings into a 2D float32 numpy array."""
+        """Embed one or more strings into a 2D float32 numpy array with transient retry."""
+        import time
+
         items = list(texts)
         if not items:
             return np.empty((0, self.output_dimensionality), dtype=np.float32)
-        vectors = self._client.embed_documents(items)
-        return np.array(vectors, dtype=np.float32)
+
+        last_err: Optional[Exception] = None
+        for attempt in range(3):
+            try:
+                vectors = self._client.embed_documents(items)
+                return np.array(vectors, dtype=np.float32)
+            except Exception as exc:
+                last_err = exc
+                if attempt < 2:
+                    time.sleep(2.0 * (attempt + 1))
+        raise last_err  # type: ignore[misc]
 
 
 class EmbeddingPipeline:

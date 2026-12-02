@@ -32,17 +32,64 @@ from api.schemas import (
     DocumentListResponse,
     DocumentUploadResponse,
     HealthResponse,
+    IngestionJobResponse,
 )
 from src.agents.contracts import AgentQueryResult
 from src.chat_service import ChatService
 from src.config import get_settings
 
 ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".docx", ".csv", ".txt", ".json"}
+MAX_TRACKED_JOBS = 100
 
 
 def _sse_frame(event: str, payload: object) -> str:
     """Format a standard Server-Sent Events (SSE) frame."""
     return f"event: {event}\ndata: {json.dumps(payload, default=str)}\n\n"
+
+
+async def _save_validated_upload(
+    file: UploadFile,
+    user_role: str,
+    classification: Optional[str],
+    max_upload_mb: int,
+) -> tuple[str, str]:
+    """Validate upload RBAC, extension, and size while streaming bytes to a temp file."""
+    if user_role in {"public", "guest"} and classification == "confidential":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient role privileges to ingest confidential documents.",
+        )
+
+    filename = os.path.basename(file.filename or "uploaded.pdf")
+    suffix = os.path.splitext(filename)[1].lower() or ".pdf"
+    if suffix not in ALLOWED_UPLOAD_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported file type '{suffix}'. Allowed: {sorted(ALLOWED_UPLOAD_EXTENSIONS)}",
+        )
+
+    max_bytes = max_upload_mb * 1024 * 1024
+    total_bytes = 0
+    tmp_path = ""
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp_path = tmp.name
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        detail=f"File exceeds {max_upload_mb} MB upload limit.",
+                    )
+                tmp.write(chunk)
+        return filename, tmp_path
+    except Exception:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
 
 
 def create_app(
@@ -111,6 +158,9 @@ def create_app(
         records = service.list_documents_metadata(user_role=user_role)
         return DocumentListResponse(documents=[DocumentInfo(**rec) for rec in records])
 
+    ingest_jobs: dict[str, dict] = {}
+    jobs_lock = threading.Lock()
+
     @app.post(
         "/api/v1/documents/ingest",
         response_model=DocumentUploadResponse,
@@ -123,38 +173,10 @@ def create_app(
         user_role: str = Depends(resolve_user_role),
         service: ChatService = Depends(get_chat_service),
     ) -> DocumentUploadResponse:
-        if user_role in {"public", "guest"} and classification == "confidential":
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient role privileges to ingest confidential documents.",
-            )
-
-        filename = os.path.basename(file.filename or "uploaded.pdf")
-        suffix = os.path.splitext(filename)[1].lower() or ".pdf"
-        if suffix not in ALLOWED_UPLOAD_EXTENSIONS:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Unsupported file type '{suffix}'. Allowed: {sorted(ALLOWED_UPLOAD_EXTENSIONS)}",
-            )
-
-        max_bytes = settings.max_upload_mb * 1024 * 1024
-        tmp_path = ""
+        filename, tmp_path = await _save_validated_upload(
+            file, user_role, classification, settings.max_upload_mb
+        )
         try:
-            total_bytes = 0
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                tmp_path = tmp.name
-                while True:
-                    chunk = await file.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    total_bytes += len(chunk)
-                    if total_bytes > max_bytes:
-                        raise HTTPException(
-                            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                            detail=f"File exceeds {settings.max_upload_mb} MB upload limit.",
-                        )
-                    tmp.write(chunk)
-
             chunk_count = await run_in_threadpool(
                 service.ingest,
                 tmp_path,
@@ -177,6 +199,90 @@ def create_app(
         finally:
             if tmp_path and os.path.exists(tmp_path):
                 os.unlink(tmp_path)
+
+    @app.post(
+        "/api/v1/documents/ingest/async",
+        response_model=IngestionJobResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+        tags=["documents"],
+    )
+    async def ingest_document_async(
+        file: UploadFile = File(...),
+        classification: Optional[str] = Form(default=None),
+        department: Optional[str] = Form(default=None),
+        user_role: str = Depends(resolve_user_role),
+        service: ChatService = Depends(get_chat_service),
+    ) -> IngestionJobResponse:
+        """Accept file upload immediately and run chunking/embedding in a background thread."""
+        filename, tmp_path = await _save_validated_upload(
+            file, user_role, classification, settings.max_upload_mb
+        )
+        job_id = uuid.uuid4().hex[:16]
+        job_record = {
+            "job_id": job_id,
+            "filename": filename,
+            "status": "queued",
+            "classification": classification or "public",
+            "department": department or "general",
+            "chunk_count": 0,
+            "error": None,
+        }
+        with jobs_lock:
+            if len(ingest_jobs) >= MAX_TRACKED_JOBS:
+                oldest_key = next(iter(ingest_jobs))
+                ingest_jobs.pop(oldest_key, None)
+            ingest_jobs[job_id] = job_record
+
+        def _run_job() -> None:
+            with jobs_lock:
+                ingest_jobs[job_id]["status"] = "processing"
+            try:
+                count = service.ingest(
+                    tmp_path,
+                    filename=filename,
+                    classification=classification,
+                    department=department,
+                )
+                records = {
+                    r["filename"]: r for r in service.list_documents_metadata(user_role="admin")
+                }
+                rec = records.get(filename, {})
+                with jobs_lock:
+                    ingest_jobs[job_id].update(
+                        {
+                            "status": "completed",
+                            "chunk_count": count,
+                            "classification": rec.get("classification", classification or "public"),
+                            "department": rec.get("department", department or "general"),
+                        }
+                    )
+            except Exception as exc:
+                with jobs_lock:
+                    ingest_jobs[job_id].update({"status": "failed", "error": str(exc)})
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+
+        threading.Thread(target=_run_job, daemon=True).start()
+        return IngestionJobResponse(**job_record)
+
+    @app.get(
+        "/api/v1/documents/jobs/{job_id}",
+        response_model=IngestionJobResponse,
+        tags=["documents"],
+    )
+    def get_ingestion_job(
+        job_id: str,
+        user_role: str = Depends(resolve_user_role),
+    ) -> IngestionJobResponse:
+        with jobs_lock:
+            rec = ingest_jobs.get(job_id)
+            if not rec:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Ingestion job not found.",
+                )
+            return IngestionJobResponse(**rec)
 
     # ── Chat (JSON + SSE Streaming) ────────────────────────────────────────────
 

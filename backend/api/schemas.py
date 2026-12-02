@@ -57,6 +57,16 @@ class DocumentUploadResponse(BaseModel):
     department: str
 
 
+class IngestionJobResponse(BaseModel):
+    job_id: str
+    filename: str
+    status: str  # "queued" | "processing" | "completed" | "failed"
+    classification: str = "public"
+    department: str = "general"
+    chunk_count: int = 0
+    error: Optional[str] = None
+
+
 class HealthResponse(BaseModel):
     status: str
     ready: bool
