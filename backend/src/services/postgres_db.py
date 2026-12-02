@@ -10,15 +10,30 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from typing import Iterator, Optional
+from urllib.parse import quote
 
 from src.config import get_settings
 
 
 def normalize_database_url(url: str) -> str:
-    """Ensure Supabase URIs include sslmode=require for TLS connections."""
+    """
+    Normalize a PostgreSQL / Supabase URI:
+      - Safely URL-encodes unescaped special chars (e.g. `@`, `#`, `/`) in the password
+      - Automatically enforces `sslmode=require` for Supabase hosts
+    """
     cleaned = (url or "").strip()
     if not cleaned:
         return ""
+
+    if "://" in cleaned and "@" in cleaned:
+        scheme, rest = cleaned.split("://", 1)
+        userinfo, hostpart = rest.rsplit("@", 1)
+        if ":" in userinfo:
+            user, raw_pw = userinfo.split(":", 1)
+            if any(ch in raw_pw for ch in "@#/:? []"):
+                raw_pw = quote(raw_pw, safe="")
+            cleaned = f"{scheme}://{user}:{raw_pw}@{hostpart}"
+
     if "supabase" in cleaned.lower() and "sslmode=" not in cleaned.lower():
         sep = "&" if "?" in cleaned else "?"
         cleaned = f"{cleaned}{sep}sslmode=require"

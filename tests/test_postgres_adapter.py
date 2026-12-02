@@ -73,6 +73,14 @@ class TestPostgresAdapter(unittest.TestCase):
         resolved = s_supa.resolved_database_url()
         self.assertIn("sslmode=require", resolved)
 
+        # Unescaped '@' and '#' inside password should be safely percent-encoded
+        s_special = Settings(
+            storage_backend="supabase",
+            database_url="postgresql://postgres.abc:my@pass#09@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres",
+        )
+        encoded = s_special.resolved_database_url()
+        self.assertIn(":my%40pass%2309@aws-1-ap-northeast-1.pooler.supabase.com:5432", encoded)
+
     def test_vector_literal_formatting(self):
         lit = _format_vector_literal([0.5, -0.25])
         self.assertEqual(lit, "[0.50000000,-0.25000000]")

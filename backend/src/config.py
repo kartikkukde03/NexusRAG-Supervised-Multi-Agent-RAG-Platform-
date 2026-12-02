@@ -76,14 +76,10 @@ class Settings(BaseSettings):
         return backend in {"postgres", "postgresql", "supabase"} and bool(self.database_url.strip())
 
     def resolved_database_url(self) -> str:
-        """Return Postgres DSN, automatically enforcing sslmode=require for Supabase."""
-        url = (self.database_url or "").strip()
-        if not url:
-            return ""
-        if "supabase" in url.lower() and "sslmode=" not in url.lower():
-            sep = "&" if "?" in url else "?"
-            url = f"{url}{sep}sslmode=require"
-        return url
+        """Return normalized Postgres DSN with special password chars escaped and Supabase SSL enabled."""
+        from src.services.postgres_db import normalize_database_url
+
+        return normalize_database_url(self.database_url)
 
 
 @lru_cache(maxsize=1)
