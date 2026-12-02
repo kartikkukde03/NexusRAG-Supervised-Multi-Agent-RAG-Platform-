@@ -16,9 +16,9 @@ import uuid
 from collections import defaultdict, deque
 from typing import Deque, Dict, Tuple
 
-from fastapi import Request
-from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger("nexusrag.api")
 
@@ -49,26 +49,52 @@ class SlidingWindowRateLimiter:
             return True, 0
 
 
-class RequestContextMiddleware(BaseHTTPMiddleware):
-    """Attach X-Request-ID, enforce rate limits on heavy endpoints, and log latency."""
+class RequestContextMiddleware:
+    """
+    Pure ASGI middleware (no body buffering on large file uploads or SSE streams):
+      - Attaches X-Request-ID
+      - Enforces sliding-window rate limits per session/forwarded IP on heavy routes
+      - Logs request duration
+    """
 
     RATE_LIMITED_PREFIXES = ("/api/v1/chat", "/api/v1/documents/ingest")
 
-    def __init__(self, app, rate_limit_rpm: int = 60):
-        super().__init__(app)
+    def __init__(self, app: ASGIApp, rate_limit_rpm: int = 60):
+        self.app = app
         self.limiter = SlidingWindowRateLimiter(max_requests_per_minute=rate_limit_rpm)
 
-    async def dispatch(self, request: Request, call_next):
-        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
-        request.state.request_id = request_id
+    @staticmethod
+    def _client_rate_key(scope: Scope, headers: Headers) -> str:
+        session_id = headers.get("x-session-id")
+        if session_id:
+            return f"sess:{session_id.strip()}"
+        forwarded = headers.get("x-forwarded-for")
+        if forwarded:
+            first_ip = forwarded.split(",", 1)[0].strip()
+            if first_ip:
+                return f"ip:{first_ip}"
+        client = scope.get("client")
+        if client and client[0]:
+            return f"ip:{client[0]}"
+        return "unknown"
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        headers = Headers(scope=scope)
+        request_id = headers.get("x-request-id") or uuid.uuid4().hex[:12]
+        scope.setdefault("state", {})["request_id"] = request_id
         start = time.perf_counter()
 
-        path = request.url.path
+        path = scope.get("path", "")
+        method = scope.get("method", "GET")
         if any(path.startswith(prefix) for prefix in self.RATE_LIMITED_PREFIXES):
-            client_ip = request.client.host if request.client else "unknown"
-            allowed, retry_after = self.limiter.allow(client_ip)
+            rate_key = self._client_rate_key(scope, headers)
+            allowed, retry_after = self.limiter.allow(rate_key)
             if not allowed:
-                return JSONResponse(
+                response = JSONResponse(
                     status_code=429,
                     content={
                         "detail": "Rate limit exceeded. Please wait before sending more requests.",
@@ -79,17 +105,27 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                         "X-Request-ID": request_id,
                     },
                 )
+                await response(scope, receive, send)
+                return
 
-        response = await call_next(request)
+        status_code = 500
+
+        async def _send_wrapper(message: Message) -> None:
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = message.get("status", 200)
+                mutable_headers = MutableHeaders(scope=message)
+                mutable_headers["X-Request-ID"] = request_id
+            await send(message)
+
+        await self.app(scope, receive, _send_wrapper)
         duration_ms = (time.perf_counter() - start) * 1000.0
-        response.headers["X-Request-ID"] = request_id
         logger.info(
             "request_id=%s method=%s path=%s status=%s duration_ms=%.1f",
             request_id,
-            request.method,
+            method,
             path,
-            response.status_code,
+            status_code,
             duration_ms,
         )
-        return response
 

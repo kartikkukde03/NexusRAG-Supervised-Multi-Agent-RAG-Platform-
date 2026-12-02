@@ -1,12 +1,11 @@
+import gc
 import hashlib
 import re
 from pathlib import Path
 from statistics import median
-from typing import Any, List
+from typing import Any, Iterator, List
 
 import pymupdf
-from langchain_community.document_loaders import CSVLoader, Docx2txtLoader, JSONLoader, TextLoader
-from langchain_community.document_loaders.excel import UnstructuredExcelLoader
 from langchain_core.documents import Document
 
 
@@ -185,75 +184,114 @@ def _clean_pdf_page_text(page: Any, page_number: int) -> str:
     return sanitize_ingested_text(text)
 
 
+def _shrink_pdf_cache() -> None:
+    """Release PyMuPDF internal font/display-list allocations to stay within 512MB RAM."""
+    try:
+        tools = getattr(pymupdf, "TOOLS", None)
+        if tools is not None and hasattr(tools, "store_shrink"):
+            tools.store_shrink(100)
+    except Exception:
+        pass
+    gc.collect()
+
+
+def _extract_pdf_page_documents(
+    pdf_name: str,
+    page: Any,
+    page_number: int,
+    page_count: int,
+) -> List[Document]:
+    """Extract cleaned text and structured tables for a single PDF page."""
+    page_docs: List[Document] = []
+    try:
+        page_text = _clean_pdf_page_text(page, page_number)
+    except Exception as exc:
+        print(f"[WARNING] Failed to clean page text for {pdf_name}, page {page_number}: {exc}")
+        page_text = ""
+
+    base_metadata = _content_metadata(pdf_name, page_number, page_count, "")
+    if page_text:
+        page_docs.append(
+            Document(
+                page_content=page_text,
+                metadata={**base_metadata, "content_type": "text"},
+            )
+        )
+
+    try:
+        tables = page.find_tables().tables
+    except Exception as exc:
+        print(f"[WARNING] Could not extract tables from {pdf_name}, page {page_number}: {exc}")
+        return page_docs
+
+    for table_index, table in enumerate(tables, start=1):
+        row_text, header_markdown = _markdown_table(table)
+        if not header_markdown or not row_text:
+            continue
+        nearby_context = _page_context(page, table)
+        section_title = _page_section_title(page, table) or ""
+        table_title = section_title or f"Table {table_index}"
+        table_context_parts = [
+            f"Document: {pdf_name}",
+            f"Page: {page_number}",
+        ]
+        if section_title:
+            table_context_parts.append(f"Section: {section_title}")
+        if nearby_context:
+            table_context_parts.append(f"Nearby text: {nearby_context}")
+        table_context_parts.append(f"Table: {table_title}")
+        table_headers = " | ".join(
+            part.strip() for part in header_markdown.splitlines()[0].strip("|").split("|")
+        )
+        table_metadata = {
+            **base_metadata,
+            "section": section_title,
+            "content_type": "table",
+            "table_id": f"{_document_id(pdf_name)}-p{page_number}-t{table_index}",
+            "table_title": table_title,
+            "table_index": table_index,
+            "table_headers": table_headers,
+            "table_header_markdown": header_markdown,
+            "table_context": "\n".join(table_context_parts),
+        }
+        page_docs.append(
+            Document(
+                page_content=row_text,
+                metadata=table_metadata,
+            )
+        )
+
+    return page_docs
+
+
+def iter_pdf_document_batches(pdf_path: Path, batch_pages: int = 8) -> Iterator[List[Document]]:
+    """
+    Yield extracted LangChain Documents in small page windows so large PDFs
+    never exceed 512MB RAM on free-tier containers.
+    """
+    with pymupdf.open(str(pdf_path)) as pdf:
+        page_count = len(pdf)
+        step = max(1, batch_pages)
+        for start in range(0, page_count, step):
+            end = min(start + step, page_count)
+            batch_docs: List[Document] = []
+            for page_index in range(start, end):
+                page = pdf[page_index]
+                batch_docs.extend(
+                    _extract_pdf_page_documents(pdf_path.name, page, page_index + 1, page_count)
+                )
+                page = None
+            if batch_docs:
+                yield batch_docs
+            del batch_docs
+            _shrink_pdf_cache()
+
+
 def _load_pdf_documents(pdf_path: Path) -> List[Document]:
     """Extract page text and table rows while preserving page and section metadata."""
     documents: List[Document] = []
-    with pymupdf.open(str(pdf_path)) as pdf:
-        page_count = len(pdf)
-        for page_index, page in enumerate(pdf):
-            page_number = page_index + 1
-            section_title = _page_section_title(page, table=None) if False else ""
-            try:
-                page_text = _clean_pdf_page_text(page, page_number)
-            except Exception as exc:
-                print(f"[WARNING] Failed to clean page text for {pdf_path.name}, page {page_number}: {exc}")
-                page_text = ""
-
-            base_metadata = _content_metadata(pdf_path.name, page_number, page_count, section_title)
-            if page_text:
-                documents.append(
-                    Document(
-                        page_content=page_text,
-                        metadata={**base_metadata, "content_type": "text"},
-                    )
-                )
-
-            try:
-                tables = page.find_tables().tables
-            except Exception as exc:
-                print(
-                    f"[WARNING] Could not extract tables from "
-                    f"{pdf_path.name}, page {page_number}: {exc}"
-                )
-                continue
-
-            for table_index, table in enumerate(tables, start=1):
-                row_text, header_markdown = _markdown_table(table)
-                if not header_markdown or not row_text:
-                    continue
-                nearby_context = _page_context(page, table)
-                section_title = _page_section_title(page, table) or ""
-                table_title = section_title or f"Table {table_index}"
-                table_context_parts = [
-                    f"Document: {pdf_path.name}",
-                    f"Page: {page_number}",
-                ]
-                if section_title:
-                    table_context_parts.append(f"Section: {section_title}")
-                if nearby_context:
-                    table_context_parts.append(f"Nearby text: {nearby_context}")
-                table_context_parts.append(f"Table: {table_title}")
-                table_headers = " | ".join(
-                    part.strip() for part in header_markdown.splitlines()[0].strip("|").split("|")
-                )
-                table_metadata = {
-                    **base_metadata,
-                    "section": section_title,
-                    "content_type": "table",
-                    "table_id": f"{_document_id(pdf_path.name)}-p{page_number}-t{table_index}",
-                    "table_title": table_title,
-                    "table_index": table_index,
-                    "table_headers": table_headers,
-                    "table_header_markdown": header_markdown,
-                    "table_context": "\n".join(table_context_parts),
-                }
-                documents.append(
-                    Document(
-                        page_content=row_text,
-                        metadata=table_metadata,
-                    )
-                )
-
+    for batch in iter_pdf_document_batches(pdf_path, batch_pages=10):
+        documents.extend(batch)
     return documents
 
 
@@ -282,14 +320,6 @@ def load_all_documents(data_dir: str) -> List[Any]:
     print(f"[DEBUG] Data path: {data_path}")
     documents: List[Any] = []
 
-    loaders = {
-        ".txt": TextLoader,
-        ".csv": CSVLoader,
-        ".xlsx": UnstructuredExcelLoader,
-        ".docx": Docx2txtLoader,
-        ".json": JSONLoader,
-    }
-
     pdf_files = list(data_path.glob("**/*.pdf"))
     print(f"[DEBUG] Found {len(pdf_files)} PDF files.")
     for pdf_file in pdf_files:
@@ -300,6 +330,22 @@ def load_all_documents(data_dir: str) -> List[Any]:
             documents.extend(loaded)
         except Exception as exc:
             print(f"[ERROR] Failed to load PDF {pdf_file}: {exc}")
+
+    loader_specs = (".txt", ".csv", ".xlsx", ".docx", ".json")
+    has_other_files = any(list(data_path.glob(f"**/*{ext}")) for ext in loader_specs)
+    if has_other_files:
+        from langchain_community.document_loaders import CSVLoader, Docx2txtLoader, JSONLoader, TextLoader
+        from langchain_community.document_loaders.excel import UnstructuredExcelLoader
+
+        loaders = {
+            ".txt": TextLoader,
+            ".csv": CSVLoader,
+            ".xlsx": UnstructuredExcelLoader,
+            ".docx": Docx2txtLoader,
+            ".json": JSONLoader,
+        }
+    else:
+        loaders = {}
 
     for extension, loader_type in loaders.items():
         files = list(data_path.glob(f"**/*{extension}"))

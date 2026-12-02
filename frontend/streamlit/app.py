@@ -1,7 +1,6 @@
-import os
-import time
 import datetime
 import html
+import time
 import uuid
 
 import streamlit as st
@@ -9,278 +8,392 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+WORKSPACE_ROLE = "admin"
+
 # ── Page config ────────────────────────────────────────────────────────────────
 st.set_page_config(
-    page_title="NexusRAG — Multi-Agent System",
-    page_icon="🧠",
+    page_title="NexusRAG — Document Intelligence",
+    page_icon="◈",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# ── CSS: modern dark theme ─────────────────────────────────────────────────────
-st.markdown("""
+# ── Warm Tactile Light Workspace CSS ───────────────────────────────────────────
+st.markdown(
+    """
 <style>
-/* ── Google Font ── */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
-/* ── Global reset ── */
 html, body, [class*="css"] {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color: #18181B;
 }
 
-/* ── App background ── */
 .stApp {
-    background: linear-gradient(135deg, #0f0f1a 0%, #111827 50%, #0f172a 100%);
-    min-height: 100vh;
+    background-color: #FAF9F7;
+}
+
+.block-container {
+    padding-top: 1.75rem !important;
+    padding-bottom: 3rem !important;
+    max-width: 960px !important;
+}
+
+#MainMenu { visibility: hidden; }
+footer { visibility: hidden; }
+header[data-testid="stHeader"] {
+    background: rgba(250, 249, 247, 0.85);
+    backdrop-filter: blur(8px);
 }
 
 /* ── Sidebar ── */
 [data-testid="stSidebar"] {
-    background: rgba(15, 15, 30, 0.95) !important;
-    border-right: 1px solid rgba(99, 102, 241, 0.2) !important;
-    backdrop-filter: blur(12px);
+    background-color: #F3F2EE !important;
+    border-right: 1px solid #E5E4DF !important;
 }
 
-[data-testid="stSidebar"] .stMarkdown h2,
-[data-testid="stSidebar"] .stMarkdown h3 {
-    color: #c4b5fd !important;
+[data-testid="stSidebar"] .block-container {
+    padding-top: 1.35rem !important;
 }
 
-/* ── Header ── */
-.app-header {
-    background: linear-gradient(135deg, #6366f1, #8b5cf6, #a78bfa);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-    font-size: 2.2rem;
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    margin: 0;
-    padding: 0;
+.brand-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 0 0.85rem 0;
+    border-bottom: 1px solid #E5E4DF;
+    margin-bottom: 0.9rem;
 }
 
-.app-subheader {
-    color: #64748b;
-    font-size: 0.9rem;
-    margin-top: 4px;
-    margin-bottom: 1.5rem;
-}
-
-/* ── Welcome card ── */
-.welcome-card {
-    background: linear-gradient(135deg, rgba(99,102,241,0.08), rgba(139,92,246,0.08));
-    border: 1px solid rgba(99, 102, 241, 0.2);
-    border-radius: 16px;
-    padding: 2rem;
-    text-align: center;
-    margin: 2rem auto;
-    max-width: 600px;
-}
-
-.welcome-card h2 {
-    color: #e2e8f0;
-    font-size: 1.5rem;
-    margin-bottom: 1rem;
-}
-
-.welcome-card p {
-    color: #94a3b8;
-    line-height: 1.6;
-}
-
-/* ── Chat messages ── */
-[data-testid="stChatMessage"] {
-    background: transparent !important;
-    border: none !important;
-    padding: 0.5rem 0 !important;
-}
-
-/* User bubble */
-[data-testid="stChatMessage"][data-testid*="user"],
-.user-bubble {
-    background: linear-gradient(135deg, rgba(99,102,241,0.15), rgba(139,92,246,0.1)) !important;
-    border: 1px solid rgba(99, 102, 241, 0.25) !important;
-    border-radius: 18px 18px 4px 18px !important;
-    padding: 1rem 1.2rem !important;
-    margin-left: 2rem !important;
-}
-
-/* AI bubble */
-[data-testid="stChatMessage"]:not([data-testid*="user"]) {
-    background: rgba(30, 30, 50, 0.6) !important;
-    border: 1px solid rgba(255, 255, 255, 0.06) !important;
-    border-radius: 18px 18px 18px 4px !important;
-    padding: 1rem 1.2rem !important;
-    margin-right: 2rem !important;
-    backdrop-filter: blur(8px);
-}
-
-/* ── Source chunk cards ── */
-.source-card {
-    background: rgba(20, 20, 40, 0.8);
-    border: 1px solid rgba(99, 102, 241, 0.15);
-    border-left: 3px solid #6366f1;
+.brand-mark {
+    width: 32px;
+    height: 32px;
     border-radius: 8px;
-    padding: 0.75rem 1rem;
-    margin: 0.4rem 0;
-    font-size: 0.82rem;
-    color: #94a3b8;
-    line-height: 1.5;
+    background: #18181B;
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.95rem;
+    flex-shrink: 0;
 }
 
-.source-card .source-num {
-    color: #6366f1;
+.brand-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #18181B;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+}
+
+.brand-sub {
+    font-size: 0.74rem;
+    color: #71717A;
+    margin-top: 1px;
+}
+
+.sidebar-label {
+    font-size: 0.7rem;
     font-weight: 600;
-    font-size: 0.75rem;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 4px;
+    letter-spacing: 0.06em;
+    color: #71717A;
+    margin: 0.95rem 0 0.45rem 0;
 }
 
-/* ── Doc card in sidebar ── */
-.doc-card {
-    background: rgba(99, 102, 241, 0.08);
-    border: 1px solid rgba(99, 102, 241, 0.2);
+.sidebar-empty {
+    font-size: 0.8rem;
+    color: #52525B;
+    background: #FFFFFF;
+    border: 1px solid #E5E4DF;
     border-radius: 10px;
-    padding: 0.6rem 0.9rem;
-    margin: 0.3rem 0;
-    font-size: 0.85rem;
-    color: #c4b5fd;
-    cursor: pointer;
+    padding: 0.75rem 0.85rem;
+    line-height: 1.45;
 }
 
-.doc-card:hover {
-    border-color: rgba(99, 102, 241, 0.5);
-    background: rgba(99, 102, 241, 0.15);
+/* ── Top Header Bar ── */
+.scope-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #18181B;
+    letter-spacing: -0.015em;
 }
 
-/* ── Status badge ── */
-.status-ready {
-    background: rgba(16, 185, 129, 0.12);
-    border: 1px solid rgba(16, 185, 129, 0.3);
-    border-radius: 8px;
-    padding: 0.5rem 0.8rem;
-    color: #6ee7b7;
-    font-size: 0.82rem;
+.scope-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: #52525B;
+    margin-top: 3px;
 }
 
-.status-idle {
-    background: rgba(100, 116, 139, 0.1);
-    border: 1px solid rgba(100, 116, 139, 0.2);
-    border-radius: 8px;
-    padding: 0.5rem 0.8rem;
-    color: #94a3b8;
-    font-size: 0.82rem;
+.live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #16A34A;
+    display: inline-block;
 }
 
-/* ── Divider ── */
-hr {
-    border-color: rgba(99, 102, 241, 0.15) !important;
+.live-dot-idle {
+    background: #A1A1AA;
 }
 
-/* ── Input box ── */
-[data-testid="stChatInput"] {
-    background: rgba(20, 20, 40, 0.9) !important;
-    border: 1px solid rgba(99, 102, 241, 0.3) !important;
-    border-radius: 14px !important;
-    color: #e2e8f0 !important;
-    backdrop-filter: blur(8px);
+/* ── Elevated Metric Strip ── */
+.stat-card {
+    background: #FFFFFF;
+    border: 1px solid #E5E4DF;
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
 }
 
-[data-testid="stChatInput"]:focus-within {
-    border-color: rgba(99, 102, 241, 0.6) !important;
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1) !important;
+.stat-kicker {
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #71717A;
 }
 
-/* ── Buttons ── */
-.stButton > button {
-    border-radius: 10px !important;
+.stat-value {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #18181B;
+    margin-top: 2px;
+    letter-spacing: -0.02em;
+}
+
+.stat-note {
+    font-size: 0.74rem;
+    color: #52525B;
+    margin-top: 2px;
+}
+
+/* ── Hero ── */
+.hero-wrap {
+    padding: 1.2rem 0 0.9rem 0;
+}
+
+.hero-wrap h1 {
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: #18181B;
+    letter-spacing: -0.03em;
+    margin: 0 0 0.45rem 0;
+    line-height: 1.2;
+}
+
+.hero-wrap p {
+    font-size: 0.94rem;
+    color: #52525B;
+    line-height: 1.55;
+    max-width: 660px;
+    margin: 0;
+}
+
+/* ── Buttons & Interactive Cards ── */
+.stButton > button,
+.stDownloadButton > button {
+    border-radius: 9px !important;
     font-weight: 500 !important;
-    transition: all 0.2s ease !important;
+    font-size: 0.83rem !important;
+    border: 1px solid #E5E4DF !important;
+    background-color: #FFFFFF !important;
+    color: #18181B !important;
+    white-space: normal !important;
+    height: auto !important;
+    min-height: 2.45rem !important;
+    line-height: 1.35 !important;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04) !important;
+    transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.stButton > button:hover,
+.stDownloadButton > button:hover {
+    border-color: #CBD5E1 !important;
+    background-color: #FFFFFF !important;
+    box-shadow: 0 3px 10px rgba(24, 24, 27, 0.06) !important;
+    transform: translateY(-1px);
 }
 
 .stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #6366f1, #8b5cf6) !important;
-    border: none !important;
-    color: white !important;
+    background-color: #18181B !important;
+    border-color: #18181B !important;
+    color: #FFFFFF !important;
 }
 
 .stButton > button[kind="primary"]:hover {
-    transform: translateY(-1px) !important;
-    box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4) !important;
+    background-color: #27272A !important;
+    border-color: #27272A !important;
 }
 
-/* ── Slider ── */
-[data-testid="stSlider"] > div > div > div {
-    background: linear-gradient(135deg, #6366f1, #8b5cf6) !important;
+/* Sidebar document list */
+[data-testid="stSidebar"] .stButton > button {
+    justify-content: flex-start !important;
+    text-align: left !important;
+    padding: 0.5rem 0.75rem !important;
 }
 
-/* ── Expander ── */
-[data-testid="stExpander"] {
-    background: rgba(20, 20, 40, 0.5) !important;
-    border: 1px solid rgba(99, 102, 241, 0.15) !important;
-    border-radius: 10px !important;
+[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+    background-color: #FFFFFF !important;
+    border-color: #2563EB !important;
+    border-left: 3px solid #2563EB !important;
+    color: #1D4ED8 !important;
+    font-weight: 600 !important;
 }
 
-/* ── Selectbox ── */
-[data-testid="stSelectbox"] > div > div {
-    background: rgba(20, 20, 40, 0.8) !important;
-    border: 1px solid rgba(99, 102, 241, 0.25) !important;
-    border-radius: 8px !important;
-    color: #e2e8f0 !important;
-}
-
-/* ── Toast/progress ── */
-[data-testid="stProgress"] > div {
-    background: linear-gradient(135deg, #6366f1, #8b5cf6) !important;
-    border-radius: 4px;
+/* Starter action cards in main canvas */
+.prompt-section-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #71717A;
+    margin: 1.15rem 0 0.5rem 0;
 }
 
 /* ── File uploader ── */
 [data-testid="stFileUploader"] {
-    background: rgba(20, 20, 40, 0.5) !important;
-    border: 1.5px dashed rgba(99, 102, 241, 0.35) !important;
-    border-radius: 12px !important;
+    background-color: #FFFFFF !important;
+    border: 1px dashed #D4D4D8 !important;
+    border-radius: 10px !important;
+    padding: 0.3rem !important;
 }
 
-/* ── Timestamp ── */
-.msg-timestamp {
+/* ── Chat messages ── */
+[data-testid="stChatMessage"] {
+    padding: 0.95rem 1.15rem !important;
+    border-radius: 12px !important;
+    margin-bottom: 0.75rem !important;
+    background-color: #FFFFFF !important;
+    border: 1px solid #E5E4DF !important;
+    box-shadow: 0 1px 3px rgba(24, 24, 27, 0.04);
+}
+
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+    background-color: #F3F2EE !important;
+    border: 1px solid #E5E4DF !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stChatMessage"] p,
+[data-testid="stChatMessage"] li {
+    color: #18181B;
+    line-height: 1.65;
+    font-size: 0.94rem;
+}
+
+/* ── Tabs inside Assistant Cards ── */
+[data-testid="stTabs"] button[role="tab"] {
+    font-size: 0.82rem !important;
+    font-weight: 500 !important;
+    color: #52525B !important;
+    padding: 0.35rem 0.75rem !important;
+}
+
+[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+    color: #2563EB !important;
+    font-weight: 600 !important;
+}
+
+/* ── Metadata Footer ── */
+.msg-meta {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
+    font-family: 'JetBrains Mono', monospace;
     font-size: 0.7rem;
-    color: #475569;
-    margin-top: 4px;
+    color: #71717A;
+    margin-top: 0.55rem;
 }
 
-/* ── Cost badge ── */
-.cost-badge {
-    display: inline-flex;
-    align-items: center;
-    background: rgba(16, 185, 129, 0.12);
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    border-radius: 6px;
+.meta-chip {
+    background: #FAF9F7;
+    border: 1px solid #E5E4DF;
+    border-radius: 5px;
     padding: 2px 7px;
-    color: #6ee7b7;
-    font-size: 0.72rem;
-    font-weight: 500;
-    letter-spacing: 0.2px;
+    color: #52525B;
 }
 
-/* ── Scrollbar ── */
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(99,102,241,0.3); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(99,102,241,0.5); }
+/* ── Source cards ── */
+.source-card {
+    background: #FAF9F7;
+    border: 1px solid #E5E4DF;
+    border-left: 3px solid #2563EB;
+    border-radius: 8px;
+    padding: 0.75rem 0.95rem;
+    margin: 0.45rem 0;
+    font-size: 0.84rem;
+    color: #27272A;
+    line-height: 1.55;
+}
+
+.source-header {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: #1D4ED8;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 4px;
+}
+
+/* ── Pipeline flow chips ── */
+.flow-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0.35rem 0 0.65rem 0;
+}
+
+.flow-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    background: #F3F2EE;
+    border: 1px solid #E5E4DF;
+    color: #18181B;
+    border-radius: 6px;
+    padding: 3px 8px;
+}
+
+.flow-arrow {
+    color: #A1A1AA;
+    font-size: 0.75rem;
+}
+
+/* ── Chat Input ── */
+[data-testid="stChatInput"] {
+    border: 1px solid #D4D4D8 !important;
+    border-radius: 12px !important;
+    background-color: #FFFFFF !important;
+    box-shadow: 0 2px 8px rgba(24, 24, 27, 0.04);
+}
+
+[data-testid="stChatInput"]:focus-within {
+    border-color: #2563EB !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+}
+
+hr {
+    border-color: #E5E4DF !important;
+    margin: 0.85rem 0 !important;
+}
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 
-# ── Session-state init ─────────────────────────────────────────────────────────
+# ── Session state ──────────────────────────────────────────────────────────────
 defaults = {
-    "chat_history": [],          # [(user, ai), ...]
-    "messages": [],              # [{"role", "content", "sources", "time"}, ...]
+    "chat_history": [],
+    "messages": [],
     "doc_ready": False,
     "doc_name": "",
     "chunk_count": 0,
@@ -291,39 +404,15 @@ for k, v in defaults.items():
         st.session_state[k] = v
 
 
-# ── Backend Client (cached across reruns; HTTP gateway or local adapter) ──────
-@st.cache_resource(show_spinner="🔌 Connecting to NexusRAG backend…")
+@st.cache_resource(show_spinner="Connecting to workspace backend...")
 def get_backend_client():
     from client import resolve_backend_client
+
     return resolve_backend_client()
 
 
-def ts():
-    """Current time string for message timestamps."""
+def ts() -> str:
     return datetime.datetime.now().strftime("%H:%M")
-
-
-def render_sources(sources: list) -> None:
-    """Render retrieved source excerpts cleanly in an expander."""
-    if not sources:
-        return
-    with st.expander(f"📎 {len(sources)} source chunk(s) used", expanded=False):
-        for i, src in enumerate(sources, 1):
-            content = src.get("content", "")
-            preview = html.escape(content[:300] + "…" if len(content) > 300 else content)
-            filename = html.escape(str(src.get("filename", st.session_state.doc_name or "Unknown file")))
-            page_number = src.get("page_number")
-            page_label = f"page {page_number}" if page_number is not None else "page not indexed"
-            content_type = str(src.get("content_type", "text")).upper()
-            type_badge = "📊 TABLE" if content_type == "TABLE" else "📄 TEXT"
-            rerank_score = src.get("rerank_score")
-            score_label = f" · score: {rerank_score:.2f}" if rerank_score is not None else ""
-            st.markdown(f"""
-            <div class="source-card">
-                <div class="source-num">Source {i} · {type_badge} · {filename} · {page_label}{score_label}</div>
-                {preview}
-            </div>
-            """, unsafe_allow_html=True)
 
 
 def compute_session_totals(messages: list) -> tuple[int, float, float, int]:
@@ -342,55 +431,8 @@ def compute_session_totals(messages: list) -> tuple[int, float, float, int]:
     return queries, total_usd, total_inr, total_tokens
 
 
-def render_trace(trace: dict, cost_info: dict, user_role: str) -> None:
-    """Render the multi-agent execution trace and cost breakdown."""
-    if not trace or not trace.get("steps"):
-        return
-    agent_labels = {
-        "guardrails": "🛡️ Guardrails & RBAC",
-        "planner": "🧠 Planner",
-        "retrieval": "🔍 Retrieval",
-        "evidence_analyst": "🔬 Evidence Analyst",
-        "table_analyst": "📊 Table Analyst",
-        "answer_writer": "✍️ Answer Writer",
-        "citation_validator": "🛡️ Citation Validator",
-        "citation_repair": "🔧 Citation Repair",
-        "no_evidence": "⚠️ No Evidence",
-    }
-    steps_label = " ➔ ".join(agent_labels.get(s, s) for s in trace["steps"])
-    with st.expander("🤖 Multi-Agent Execution Trace", expanded=False):
-        st.markdown(f"**Agent Flow:** `{steps_label}`")
-        details = trace.get("details", {})
-        cost_meta = trace.get("cost") or cost_info
-        if cost_meta:
-            st.caption(
-                f"💰 **Total Cost:** `{cost_meta.get('formatted_badge')}` | "
-                f"🔤 **Tokens:** `{cost_meta.get('total_tokens', 0)}` "
-                f"(In: `{cost_meta.get('prompt_tokens', 0)}`, Out: `{cost_meta.get('completion_tokens', 0)}`) | "
-                f"⚡ **Latency:** `{cost_meta.get('latency_seconds', 0):.2f}s` "
-                f"(Compute: `${cost_meta.get('compute_cost_usd', 0):.5f}`)"
-            )
-        if details.get("guardrails"):
-            g = details["guardrails"]
-            st.caption(f"🛡️ **Guardrails:** Status: `{g.get('status')}` | Role: `{user_role}` | PII Masked: `{g.get('pii_masked', False)}`")
-        if details.get("planner"):
-            p = details["planner"]
-            st.caption(f"🎯 **Intent:** `{p.get('intent')}` | **Retrieval Query:** `{p.get('retrieval_query')}`")
-        if details.get("retrieval"):
-            r = details["retrieval"]
-            retrieval_method = r.get("method", "Semantic Hybrid Search")
-            st.caption(f"🔍 **Retrieval Strategy:** `{retrieval_method}` | **Evidence Chunks:** `{r.get('chunks_retrieved')}`")
-        if details.get("evidence_analyst"):
-            ea = details["evidence_analyst"]
-            st.caption(f"🔬 **Expanded Query:** `{ea.get('expansion_query')}`")
-        if details.get("table_analyst"):
-            st.caption(f"📊 **Deterministic Result:** `{details['table_analyst'].get('output')}`")
-        if details.get("citation_validator"):
-            st.caption(f"🛡️ **Citation Status:** `{details['citation_validator'].get('status')}`")
-
-
-def format_cost_tag(cost_info: dict, currency_mode: str = "Both ($ & ₹)") -> str:
-    """Format cost and token badge to display beside messages."""
+def format_cost_tag(cost_info: dict, currency_mode: str = "USD ($)") -> str:
+    """Format subtle monospace cost, token, and latency tags."""
     if not cost_info or not isinstance(cost_info, dict):
         return ""
 
@@ -399,136 +441,198 @@ def format_cost_tag(cost_info: dict, currency_mode: str = "Both ($ & ₹)") -> s
     tokens = cost_info.get("total_tokens", 0)
     latency = cost_info.get("latency_seconds", 0.0)
 
-    if "USD" in currency_mode:
-        label = usd_val
-    elif "INR" in currency_mode:
-        label = inr_val
+    if "INR" in currency_mode and "USD" not in currency_mode:
+        cost_label = inr_val
+    elif "Both" in currency_mode:
+        cost_label = f"{usd_val} / {inr_val}"
     else:
-        label = f"{usd_val} ({inr_val})"
+        cost_label = usd_val
 
-    tok_str = f" · {tokens:,} tok" if tokens > 0 else ""
-    lat_str = f" · ⚡{latency:.1f}s" if latency > 0 else ""
-    return f'<span class="cost-badge" title="Query cost: LLM tokens + Server compute">💰 {label}{tok_str}{lat_str}</span>'
+    parts = []
+    if tokens > 0:
+        parts.append(f"{tokens:,} tokens")
+    if latency > 0:
+        parts.append(f"{latency:.1f}s")
+    parts.append(cost_label)
+    return "".join(f'<span class="meta-chip">{html.escape(p)}</span>' for p in parts)
+
+
+def build_markdown_export(messages: list, scope_name: str) -> str:
+    """Build a downloadable Markdown transcript with grounded source references."""
+    lines = [f"# NexusRAG Session Notes — {scope_name}\n"]
+    for msg in messages:
+        role_label = "User" if msg["role"] == "user" else "NexusRAG"
+        lines.append(f"## {role_label} ({msg.get('time', '')})\n")
+        lines.append(msg.get("content", "") + "\n")
+        sources = msg.get("sources") or []
+        if sources:
+            lines.append("**Sources:**")
+            for idx, src in enumerate(sources, 1):
+                fname = src.get("filename", "Document")
+                pg = src.get("page_number")
+                pg_str = f"p.{pg}" if pg is not None else "n/a"
+                lines.append(f"- [S{idx}] {fname} ({pg_str})")
+            lines.append("")
+    return "\n".join(lines)
+
+
+def render_source_cards(sources: list) -> None:
+    """Render grounded source excerpts cleanly."""
+    for i, src in enumerate(sources, 1):
+        content = src.get("content", "")
+        raw_preview = content[:420] + "..." if len(content) > 420 else content
+        # Collapse blank lines so CommonMark never prematurely closes the HTML div
+        preview = "<br>".join(
+            html.escape(line.strip()) for line in raw_preview.splitlines() if line.strip()
+        )
+        filename = html.escape(str(src.get("filename", st.session_state.doc_name or "Document")))
+        page_number = src.get("page_number")
+        page_label = f"p.{page_number}" if page_number is not None else "unindexed page"
+        content_type = str(src.get("content_type", "text")).upper()
+        rerank_score = src.get("rerank_score")
+        score_label = f" · score {rerank_score:.2f}" if rerank_score is not None else ""
+        st.markdown(
+            f'<div class="source-card">'
+            f'<div class="source-header">S{i} · {content_type} · {filename} · {page_label}{score_label}</div>'
+            f'{preview}'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+
+def render_trace_panel(trace: dict, cost_info: dict) -> None:
+    """Render visual execution steps and cost metrics inside the Pipeline tab."""
+    if not trace or not trace.get("steps"):
+        st.caption("No pipeline telemetry captured for this message.")
+        return
+    step_labels = {
+        "guardrails": "Guardrails",
+        "planner": "Planner",
+        "retrieval": "Hybrid Retrieval",
+        "evidence_analyst": "Evidence Analyst",
+        "table_analyst": "Table Math",
+        "answer_writer": "Answer Writer",
+        "citation_validator": "Citation Check",
+        "citation_repair": "Citation Repair",
+        "no_evidence": "No Evidence",
+    }
+    pills = []
+    for idx, step in enumerate(trace["steps"]):
+        if idx > 0:
+            pills.append('<span class="flow-arrow">→</span>')
+        pills.append(f'<span class="flow-pill">{html.escape(step_labels.get(step, step))}</span>')
+    st.markdown(f'<div class="flow-row">{"".join(pills)}</div>', unsafe_allow_html=True)
+
+    details = trace.get("details", {})
+    cost_meta = trace.get("cost") or cost_info
+    if cost_meta:
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Tokens", f"{cost_meta.get('total_tokens', 0):,}")
+        c2.metric("Latency", f"{cost_meta.get('latency_seconds', 0):.2f}s")
+        c3.metric("Cost (USD)", cost_meta.get("formatted_usd", "$0.00000"))
+
+    if details.get("planner"):
+        p = details["planner"]
+        st.caption(f"**Intent:** `{p.get('intent')}` · **Retrieval query:** `{p.get('retrieval_query')}`")
+    if details.get("retrieval"):
+        r = details["retrieval"]
+        st.caption(
+            f"**Strategy:** `{r.get('method', 'Hybrid Search')}` · "
+            f"**Chunks retrieved:** `{r.get('chunks_retrieved')}`"
+        )
+    if details.get("table_analyst"):
+        st.caption(f"**Deterministic calculation:** `{details['table_analyst'].get('output')}`")
+    if details.get("citation_validator"):
+        st.caption(f"**Citation verification:** `{details['citation_validator'].get('status')}`")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# SIDEBAR
+# SIDEBAR — Workspace Library & Quick Actions
 # ══════════════════════════════════════════════════════════════════════════════
 with st.sidebar:
-    # Logo / branding
-    st.markdown("""
-    <div style="text-align:center; padding: 1rem 0 0.5rem;">
-        <div style="font-size:2rem;">🧠</div>
-        <div style="color:#c4b5fd; font-weight:700; font-size:1.1rem; letter-spacing:0.5px;">NexusRAG</div>
-        <div style="color:#475569; font-size:0.75rem;">Supervised Multi-Agent System</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    # ── Role Clearance Selector (RBAC) ─────────────────────────────────────────
-    st.markdown("**🛡️ Active Role Clearance**")
-    role_map = {
-        "Public / Guest": "public",
-        "Urban Planner": "planner",
-        "HR Manager (HR Records)": "hr",
-        "Medical Officer (Health Records)": "medical",
-        "Legal Lead": "legal",
-        "System Admin (All Access)": "admin",
-    }
-    selected_role_label = st.selectbox(
-        "Select User Role",
-        list(role_map.keys()),
-        index=0,
-        help="Enforces role-based clearance and department boundaries (Urban Planning, HR, Medical, Legal).",
-        label_visibility="collapsed",
+    st.markdown(
+        """
+        <div class="brand-card">
+            <div class="brand-mark">N</div>
+            <div>
+                <div class="brand-title">NexusRAG</div>
+                <div class="brand-sub">Document Intelligence</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
-    user_role = role_map[selected_role_label]
 
-    st.divider()
-
-    # ── Upload section ─────────────────────────────────────────────────────────
-    st.markdown("**📂 Upload Document**")
+    st.markdown('<div class="sidebar-label">Add Document</div>', unsafe_allow_html=True)
     uploaded_file = st.file_uploader(
-        label="PDF or DOCX",
+        "Upload PDF or DOCX",
         type=["pdf", "docx"],
         label_visibility="collapsed",
+        help="Upload a PDF or DOCX to extract text, tables, and page citations.",
     )
 
-    if uploaded_file:
-        clearance_options = {
-            "🏙️ Urban Planning (Internal)": ("internal", "urban_planning"),
-            "🔒 HR / Employment (Confidential)": ("confidential", "hr"),
-            "🏥 Healthcare / Medical (Confidential)": ("confidential", "medical"),
-            "⚖️ Legal & Regulatory (Internal)": ("internal", "legal"),
-            "🌐 General Public (Public)": ("public", "general"),
-        }
-        selected_clearance = st.selectbox(
-            "Clearance Tier & Department",
-            list(clearance_options.keys()),
-            index=0,
-            help="Select the security clearance and department domain for this document.",
-        )
-        target_class, target_dept = clearance_options[selected_clearance]
-
-        process_btn = st.button(
-            "⚡ Process & Index",
-            use_container_width=True,
-            type="primary",
-        )
-
-        if process_btn:
-            progress = st.progress(0, text="Uploading file…")
+    if uploaded_file is not None:
+        if st.button("Upload & Index Document", use_container_width=True, type="primary"):
+            progress = st.progress(0, text="Preparing file...")
             try:
                 client = get_backend_client()
-                progress.progress(40, text="Chunking & indexing document…")
+                progress.progress(30, text="Uploading to workspace...")
+
+                def _on_status(st_val: str) -> None:
+                    if st_val == "queued":
+                        progress.progress(45, text="Queued for indexing...")
+                    elif st_val == "processing":
+                        progress.progress(70, text="Streaming pages & indexing chunks...")
+
                 upload_res = client.ingest_file(
                     file_bytes=uploaded_file.getvalue(),
                     filename=uploaded_file.name,
-                    classification=target_class,
-                    department=target_dept,
-                    user_role=user_role,
+                    classification="public",
+                    department="general",
+                    user_role=WORKSPACE_ROLE,
+                    status_callback=_on_status,
                 )
                 chunk_count = upload_res.get("chunk_count", 0)
-
-                progress.progress(100, text="Done!")
-                time.sleep(0.3)
+                progress.progress(100, text="Indexed")
+                time.sleep(0.2)
                 progress.empty()
 
-                st.session_state.doc_ready = False
-                st.session_state.doc_name = ""
-                st.session_state.chunk_count = 0
+                st.session_state.doc_ready = True
+                st.session_state.doc_name = uploaded_file.name
+                st.session_state.chunk_count = chunk_count
                 st.session_state.chat_history = []
-                st.session_state.messages = [{
-                    "role": "assistant",
-                    "content": (
-                        f"✅ **{uploaded_file.name}** is indexed as `{target_dept.upper()} ({target_class.upper()})`!\n\n"
-                        f"I've stored **{chunk_count} chunks** in ChromaDB. "
-                        f"Access is restricted according to Role Clearance ({selected_clearance})."
-                    ),
-                    "sources": [],
-                    "time": ts(),
-                }]
+                st.session_state.messages = [
+                    {
+                        "role": "assistant",
+                        "content": (
+                            f"**{uploaded_file.name}** is indexed ({chunk_count} chunks) and ready for questions."
+                        ),
+                        "sources": [],
+                        "time": ts(),
+                    }
+                ]
                 st.rerun()
-
             except Exception as e:
                 progress.empty()
-                st.error(f"❌ {e}")
+                st.error(f"Upload failed: {e}")
 
-    st.divider()
-
-    # ── Stored documents filtered by Active Role ───────────────────────────────
-    st.markdown(f"**🗂️ Stored Documents ({selected_role_label})**")
+    st.markdown('<div class="sidebar-label">Library</div>', unsafe_allow_html=True)
     try:
         client = get_backend_client()
-        st.caption(client.mode_label)
-        doc_records = client.list_documents(user_role=user_role)
+        doc_records = client.list_documents(user_role=WORKSPACE_ROLE)
+        backend_online = True
+        backend_label = getattr(client, "mode_label", "Connected")
     except Exception:
         doc_records = []
+        backend_online = False
+        backend_label = "Offline"
 
     stored = [rec["filename"] for rec in doc_records]
+    total_indexed_chunks = sum(int(rec.get("chunk_count", 0)) for rec in doc_records)
 
     if doc_records:
         if st.button(
-            f"🔎 Search all {len(doc_records)} authorized documents",
+            f"All documents · {len(doc_records)} files",
             key="search_all_documents",
             use_container_width=True,
             type="primary" if not st.session_state.doc_ready else "secondary",
@@ -537,216 +641,350 @@ with st.sidebar:
             st.session_state.doc_name = ""
             st.session_state.chunk_count = 0
             st.session_state.chat_history = []
-            st.session_state.messages = [{
-                "role": "assistant",
-                "content": f"🔎 Searching across all **{len(doc_records)} authorized documents** for `{selected_role_label}`.",
-                "sources": [],
-                "time": ts(),
-            }]
+            st.session_state.messages = []
             st.rerun()
 
         for rec in doc_records:
             fname = rec["filename"]
             count = rec.get("chunk_count", 0)
-            is_active = fname == st.session_state.doc_name
-            icon = "🟢" if is_active else "📄"
-            dept_tag = rec.get("department", "general").replace("_", " ").title()
+            is_active = st.session_state.doc_ready and fname == st.session_state.doc_name
+            display_label = fname if len(fname) <= 26 else f"{fname[:23]}..."
             if st.button(
-                f"{icon} {fname} ({dept_tag})",
+                f"{display_label} · {count}",
                 key=f"doc_{fname}",
                 use_container_width=True,
                 type="primary" if is_active else "secondary",
+                help=f"{fname} ({count} chunks)",
             ):
                 st.session_state.doc_ready = True
                 st.session_state.doc_name = fname
                 st.session_state.chunk_count = count
                 st.session_state.chat_history = []
-                st.session_state.messages = [{
-                    "role": "assistant",
-                    "content": f"📂 Loaded **{fname}** (`{dept_tag}`) from database ({count} chunks).",
-                    "sources": [],
-                    "time": ts(),
-                }]
+                st.session_state.messages = []
+                st.rerun()
+
+        if st.session_state.doc_ready:
+            st.markdown('<div class="sidebar-label">Document Actions</div>', unsafe_allow_html=True)
+            if st.button("Summarize full document", key="btn_whole_doc_summary", use_container_width=True):
+                st.session_state["trigger_query"] = (
+                    f"Provide a complete whole document summary of {st.session_state.doc_name}"
+                )
+                st.rerun()
+            if st.button("Extract key tables & figures", key="btn_extract_tables", use_container_width=True):
+                st.session_state["trigger_query"] = (
+                    f"List the main numerical metrics, tables, and limits in {st.session_state.doc_name}."
+                )
+                st.rerun()
+            if st.button("Find exclusions & risks", key="btn_extract_risks", use_container_width=True):
+                st.session_state["trigger_query"] = (
+                    f"What exclusions, exceptions, constraints, or risks are specified in {st.session_state.doc_name}?"
+                )
                 st.rerun()
     else:
-        st.markdown(f'<div class="status-idle">No documents authorized for {selected_role_label}.</div>', unsafe_allow_html=True)
-
-    st.divider()
-
-    # ── Status ─────────────────────────────────────────────────────────────────
-    if st.session_state.doc_ready:
-        st.markdown(f"""
-        <div class="status-ready">
-            🟢 <strong>Active Document</strong><br>
-            📄 {st.session_state.doc_name}<br>
-            🔢 {st.session_state.chunk_count} chunks indexed
-        </div>
-        """, unsafe_allow_html=True)
-        if st.button("📋 Summarize Whole Document", key="btn_whole_doc_summary", use_container_width=True, type="secondary"):
-            st.session_state["trigger_summary_query"] = f"Provide a complete whole document summary of {st.session_state.doc_name}"
-            st.rerun()
-    elif stored:
-        st.markdown(f"""
-        <div class="status-ready">
-            🔎 <strong>Searching {len(stored)} authorized files</strong><br>
-            🛡️ Role: {selected_role_label}
-        </div>
-        """, unsafe_allow_html=True)
-    else:
-        st.markdown('<div class="status-idle">⏳ No authorized document selected</div>', unsafe_allow_html=True)
-
-    st.divider()
-
-    # ── Settings ───────────────────────────────────────────────────────────────
-    st.markdown("**⚙️ Settings**")
-    top_k = st.slider("Sources to retrieve", 3, 12, 7, help="More sources = richer, more detailed long-form explanation")
-    show_sources = st.toggle("Show source chunks", value=True, help="Display document excerpts used to answer")
-    currency_pref = st.selectbox(
-        "💰 Cost Display Currency",
-        options=["Both ($ & ₹)", "USD ($)", "INR (₹)"],
-        index=0,
-        help="Currency format for query cost badges",
-    )
-
-    st.divider()
-
-
-
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("🗑️ Clear", use_container_width=True, help="Clear chat history"):
-            st.session_state.messages = []
-            st.session_state.chat_history = []
-            st.rerun()
-    with col2:
-        if st.button("🔄 Reset", use_container_width=True, help="Reset document selection"):
-            st.session_state.doc_ready = False
-            st.session_state.doc_name = ""
-            st.session_state.messages = []
-            st.session_state.chat_history = []
-            st.rerun()
-
-    # ── Session Telemetry Summary ──────────────────────────────────────────────
-    q_count, sess_usd, sess_inr, sess_tokens = compute_session_totals(st.session_state.messages)
-    if q_count > 0:
-        st.divider()
-        st.markdown("**📊 Session Usage**")
-        m1, m2 = st.columns(2)
-        cost_str = (
-            f"${sess_usd:.4f}" if "USD" in currency_pref
-            else f"₹{sess_inr:.3f}" if "INR" in currency_pref
-            else f"${sess_usd:.4f} / ₹{sess_inr:.2f}"
+        st.markdown(
+            '<div class="sidebar-empty">Your workspace library is empty. Upload a PDF or DOCX above to begin indexing.</div>',
+            unsafe_allow_html=True,
         )
-        m1.metric("Queries", f"{q_count}")
-        m2.metric("Tokens", f"{sess_tokens:,}")
-        st.caption(f"💰 **Session Total:** `{cost_str}`")
+
+    st.divider()
+    with st.expander("Settings & Telemetry", expanded=False):
+        top_k = st.slider(
+            "Excerpts per query",
+            3,
+            12,
+            7,
+            help="Controls how many chunks are retrieved for synthesis.",
+        )
+        currency_pref = st.selectbox(
+            "Cost display",
+            options=["USD ($)", "INR (₹)", "Both ($ & ₹)"],
+            index=0,
+        )
+        q_count, sess_usd, sess_inr, sess_tokens = compute_session_totals(st.session_state.messages)
+        if q_count > 0:
+            st.caption(
+                f"Session: {q_count} queries · {sess_tokens:,} tok · "
+                f"${sess_usd:.4f} (₹{sess_inr:.2f})"
+            )
+        st.caption(f"Engine: {backend_label.replace('🔌 ', '').replace('⚡ ', '')}")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# MAIN AREA
+# MAIN CANVAS
 # ══════════════════════════════════════════════════════════════════════════════
-# Header
-col_h1, col_h2 = st.columns([3, 1.4])
-with col_h1:
-    st.markdown('<p class="app-header">🧠 NexusRAG</p>', unsafe_allow_html=True)
-    st.markdown('<p class="app-subheader">Supervised Multi-Agent RAG Platform — Powered by LangGraph & FastAPI</p>', unsafe_allow_html=True)
+top_left, top_right = st.columns([2.9, 1.9])
 
-with col_h2:
+with top_left:
+    dot_class = "live-dot" if backend_online else "live-dot live-dot-idle"
     if st.session_state.doc_ready:
         safe_doc = html.escape(st.session_state.doc_name)
-        st.markdown(f"""
-        <div style="text-align:right; padding-top:0.6rem;">
-            <span style="background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3);
-                         border-radius:20px; padding:5px 12px; color:#6ee7b7; font-size:0.78rem;">
-                🟢 {safe_doc}
-            </span>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(
+            f"""
+            <div class="scope-title">{safe_doc}</div>
+            <div class="scope-sub">
+                <span class="{dot_class}"></span>
+                <span>{st.session_state.chunk_count} chunks · Focused document scope</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    elif stored:
+        st.markdown(
+            f"""
+            <div class="scope-title">All Workspace Documents</div>
+            <div class="scope-sub">
+                <span class="{dot_class}"></span>
+                <span>{len(stored)} document(s) · {total_indexed_chunks} chunks indexed</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
     else:
-        safe_role = html.escape(selected_role_label)
-        st.markdown(f"""
-        <div style="text-align:right; padding-top:0.6rem;">
-            <span style="background:rgba(99,102,241,0.12); border:1px solid rgba(99,102,241,0.35);
-                         border-radius:20px; padding:5px 12px; color:#c4b5fd; font-size:0.78rem;">
-                🛡️ {safe_role}
-            </span>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(
+            f"""
+            <div class="scope-title">Document Workspace</div>
+            <div class="scope-sub">
+                <span class="{dot_class}"></span>
+                <span>{'Ready — upload a file to start' if backend_online else 'Backend waking up or offline'}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+with top_right:
+    a1, a2, a3 = st.columns(3)
+    with a1:
+        export_scope = st.session_state.doc_name if st.session_state.doc_ready else "All_Documents"
+        export_text = build_markdown_export(st.session_state.messages, export_scope)
+        st.download_button(
+            "Export",
+            data=export_text,
+            file_name=f"nexusrag_{export_scope.replace(' ', '_')}.md",
+            mime="text/markdown",
+            use_container_width=True,
+            disabled=not st.session_state.messages,
+            help="Download conversation and citations as Markdown",
+        )
+    with a2:
+        if st.button("Clear", use_container_width=True, disabled=not st.session_state.messages):
+            st.session_state.messages = []
+            st.session_state.chat_history = []
+            st.rerun()
+    with a3:
+        if st.button("All docs", use_container_width=True, disabled=not st.session_state.doc_ready):
+            st.session_state.doc_ready = False
+            st.session_state.doc_name = ""
+            st.session_state.chunk_count = 0
+            st.session_state.messages = []
+            st.session_state.chat_history = []
+            st.rerun()
 
 st.divider()
 
-# ── Welcome screen & Quick Prompt Chips ────────────────────────────────────────
-if not st.session_state.doc_ready and not st.session_state.messages:
-    st.markdown("""
-    <div class="welcome-card">
-        <div style="font-size:3rem; margin-bottom:1rem;">🤖</div>
-        <h2>Welcome to NexusRAG</h2>
-        <p>Upload a <strong style="color:#c4b5fd">PDF or DOCX</strong> from the sidebar,
-           select a previously indexed document, or ask a question across all authorized files.<br><br>
-           Every answer is grounded in retrieved excerpts, audited for zero-hallucination citations,
-           and tracked for real-time token & compute cost.</p>
-        <br>
-        <div style="display:flex; justify-content:center; gap:1.5rem; flex-wrap:wrap;">
-            <div style="color:#6366f1; font-size:0.85rem;">📤 Upload & RBAC</div>
-            <div style="color:#8b5cf6; font-size:0.85rem;">⚡ Hybrid + Rerank</div>
-            <div style="color:#a78bfa; font-size:0.85rem;">🧮 Exact Table Math</div>
-            <div style="color:#c4b5fd; font-size:0.85rem;">💰 Cost Telemetry</div>
+# ── Empty State ────────────────────────────────────────────────────────────────
+if not st.session_state.messages:
+    heading = (
+        f"Explore {st.session_state.doc_name}"
+        if st.session_state.doc_ready
+        else "Ask anything across your workspace"
+    )
+    st.markdown(
+        f"""
+        <div class="hero-wrap">
+            <h1>{html.escape(heading)}</h1>
+            <p>
+                Every response is verified against retrieved source chunks with page-level citations,
+                deterministic table arithmetic, and inspectable pipeline telemetry.
+            </p>
         </div>
-    </div>
-    """, unsafe_allow_html=True)
+        """,
+        unsafe_allow_html=True,
+    )
+
+    m1, m2, m3 = st.columns(3)
+    with m1:
+        st.markdown(
+            f"""
+            <div class="stat-card">
+                <div class="stat-kicker">Indexed Library</div>
+                <div class="stat-value">{len(stored)} file(s)</div>
+                <div class="stat-note">{total_indexed_chunks} searchable chunks</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with m2:
+        st.markdown(
+            """
+            <div class="stat-card">
+                <div class="stat-kicker">Retrieval Engine</div>
+                <div class="stat-value">Hybrid + RRF</div>
+                <div class="stat-note">Semantic + full-text fusion</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with m3:
+        st.markdown(
+            """
+            <div class="stat-card">
+                <div class="stat-kicker">Verification</div>
+                <div class="stat-value">Strict [S1]</div>
+                <div class="stat-note">Citations + Decimal table math</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     if stored:
-        st.markdown("<div style='text-align:center; color:#94a3b8; font-size:0.85rem; margin-bottom:0.6rem;'>Try a quick query across your authorized documents:</div>", unsafe_allow_html=True)
-        qcol1, qcol2, qcol3 = st.columns(3)
-        if qcol1.button("📋 Key rules & scope", use_container_width=True):
-            st.session_state["trigger_summary_query"] = "What are the main scope, applicability, and key rules in the documents?"
-            st.rerun()
-        if qcol2.button("🚫 Exclusions & exceptions", use_container_width=True):
-            st.session_state["trigger_summary_query"] = "Which areas, cases, or items are specifically excluded or exempt?"
-            st.rerun()
-        if qcol3.button("📊 Key numerical thresholds", use_container_width=True):
-            st.session_state["trigger_summary_query"] = "List the main numerical limits, caps, or dimensional requirements."
-            st.rerun()
+        st.markdown('<div class="prompt-section-label">Quick Actions</div>', unsafe_allow_html=True)
+        r1c1, r1c2 = st.columns(2)
+        with r1c1:
+            if st.button(
+                "Executive Overview — Summarize scope & core purpose",
+                key="starter_overview",
+                use_container_width=True,
+            ):
+                st.session_state["trigger_query"] = (
+                    f"What is {st.session_state.doc_name} about?"
+                    if st.session_state.doc_ready
+                    else "What are these documents about?"
+                )
+                st.rerun()
+        with r1c2:
+            if st.button(
+                "Rules & Requirements — Extract key obligations",
+                key="starter_rules",
+                use_container_width=True,
+            ):
+                st.session_state["trigger_query"] = (
+                    "What are the main scope, rules, and key requirements?"
+                )
+                st.rerun()
 
-# ── Render chat history ────────────────────────────────────────────────────────
-for msg in st.session_state.messages:
-    with st.chat_message(msg["role"], avatar="🧠" if msg["role"] == "assistant" else "👤"):
-        st.markdown(msg["content"])
+        r2c1, r2c2 = st.columns(2)
+        with r2c1:
+            if st.button(
+                "Tables & Thresholds — Inspect numbers and totals",
+                key="starter_numbers",
+                use_container_width=True,
+            ):
+                st.session_state["trigger_query"] = (
+                    "List the main numerical figures, limits, or table totals mentioned."
+                )
+                st.rerun()
+        with r2c2:
+            if st.button(
+                "Exceptions & Gaps — Surface exclusions and risks",
+                key="starter_risks",
+                use_container_width=True,
+            ):
+                st.session_state["trigger_query"] = (
+                    "Which cases, items, or areas are excluded, restricted, or flagged as risks?"
+                )
+                st.rerun()
 
-        # Timestamp & Cost Badge
-        if msg.get("time"):
-            cost_tag = format_cost_tag(msg.get("cost_info", {}), currency_pref) if msg["role"] == "assistant" else ""
-            st.markdown(f'<div class="msg-timestamp"><span>{msg["time"]}</span>{cost_tag}</div>', unsafe_allow_html=True)
+# ── Chat History (Interactive Tabbed Cards) ────────────────────────────────────
+last_assistant_idx = max(
+    (idx for idx, m in enumerate(st.session_state.messages) if m["role"] == "assistant"),
+    default=-1,
+)
 
-        if msg["role"] == "assistant":
-            if show_sources and msg.get("sources"):
-                render_sources(msg["sources"])
-            render_trace(msg.get("trace", {}), msg.get("cost_info", {}), user_role)
+for idx, msg in enumerate(st.session_state.messages):
+    with st.chat_message(msg["role"]):
+        if msg["role"] == "user":
+            st.markdown(msg["content"])
+            if msg.get("time"):
+                st.markdown(
+                    f'<div class="msg-meta"><span>{html.escape(msg["time"])}</span></div>',
+                    unsafe_allow_html=True,
+                )
+            continue
 
-# ── Chat input ─────────────────────────────────────────────────────────────────
+        sources = msg.get("sources") or []
+        trace = msg.get("trace") or {}
+        cost_info = msg.get("cost_info") or {}
+
+        if sources or (trace and trace.get("steps")):
+            tab_labels = ["Answer"]
+            if sources:
+                tab_labels.append(f"Sources ({len(sources)})")
+            if trace and trace.get("steps"):
+                tab_labels.append("Pipeline & Cost")
+
+            tabs = st.tabs(tab_labels)
+            with tabs[0]:
+                st.markdown(msg["content"])
+                meta_parts = []
+                if msg.get("time"):
+                    meta_parts.append(f"<span>{html.escape(msg['time'])}</span>")
+                cost_html = format_cost_tag(cost_info, currency_pref)
+                if cost_html:
+                    meta_parts.append(cost_html)
+                if meta_parts:
+                    st.markdown(f'<div class="msg-meta">{"".join(meta_parts)}</div>', unsafe_allow_html=True)
+
+            tab_pos = 1
+            if sources:
+                with tabs[tab_pos]:
+                    render_source_cards(sources)
+                tab_pos += 1
+            if trace and trace.get("steps"):
+                with tabs[tab_pos]:
+                    render_trace_panel(trace, cost_info)
+        else:
+            st.markdown(msg["content"])
+            if msg.get("time"):
+                st.markdown(
+                    f'<div class="msg-meta"><span>{html.escape(msg["time"])}</span></div>',
+                    unsafe_allow_html=True,
+                )
+
+        # Follow-up chips on the latest substantive assistant answer
+        if idx == last_assistant_idx and (sources or (trace and trace.get("steps"))):
+            f1, f2, f3 = st.columns(3)
+            with f1:
+                if st.button("Give exact quotes", key=f"fu_quotes_{idx}", use_container_width=True):
+                    st.session_state["trigger_query"] = (
+                        "Quote the exact verbatim clauses and page numbers supporting your previous answer."
+                    )
+                    st.rerun()
+            with f2:
+                if st.button("Summarize in bullets", key=f"fu_bullets_{idx}", use_container_width=True):
+                    st.session_state["trigger_query"] = (
+                        "Condense your previous answer into concise executive bullet points with citations."
+                    )
+                    st.rerun()
+            with f3:
+                if st.button("Check exceptions", key=f"fu_exc_{idx}", use_container_width=True):
+                    st.session_state["trigger_query"] = (
+                        "Are there any exceptions, caveats, or conditions attached to what you just explained?"
+                    )
+                    st.rerun()
+
+# ── Chat Input & Streaming ─────────────────────────────────────────────────────
 prompt = st.chat_input(
     placeholder=(
-        "Ask anything about your document…"
+        f"Ask a question about {st.session_state.doc_name}..."
         if st.session_state.doc_ready
-        else "Ask across all stored documents…" if stored
-        else "Upload a document first…"
+        else "Ask across your indexed documents..."
+        if stored
+        else "Upload a PDF or DOCX first..."
     ),
     disabled=not st.session_state.doc_ready and not stored,
 )
 
-if not prompt and st.session_state.get("trigger_summary_query"):
-    prompt = st.session_state.pop("trigger_summary_query")
+if not prompt and st.session_state.get("trigger_query"):
+    prompt = st.session_state.pop("trigger_query")
 
 if prompt:
-    # Show user message
     now = ts()
     st.session_state.messages.append({"role": "user", "content": prompt, "sources": [], "time": now})
-    with st.chat_message("user", avatar="👤"):
+    with st.chat_message("user"):
         st.markdown(prompt)
-        st.markdown(f'<div class="msg-timestamp">{now}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="msg-meta"><span>{now}</span></div>', unsafe_allow_html=True)
 
-    # Stream AI response
-    with st.chat_message("assistant", avatar="🧠"):
+    with st.chat_message("assistant"):
         try:
             client = get_backend_client()
             stream_meta = {}
@@ -757,7 +995,7 @@ if prompt:
                     chat_history=st.session_state.chat_history,
                     top_k=top_k,
                     document_scope=st.session_state.doc_name if st.session_state.doc_ready else None,
-                    user_role=user_role,
+                    user_role=WORKSPACE_ROLE,
                     session_id=st.session_state.session_id,
                 ):
                     if evt["event"] == "token":
@@ -779,8 +1017,6 @@ if prompt:
                     "did not cite valid retrieved sources. Please try rephrasing "
                     "the question."
                 )
-                answer_placeholder.empty()
-                answer_placeholder.warning(f"⚠️ Answer withheld: {citation_error}")
 
             sources = stream_meta.get("sources", [])
             trace = stream_meta.get("trace", {})
@@ -789,36 +1025,30 @@ if prompt:
                 sources = []
             now_ai = ts()
 
-            cost_tag = format_cost_tag(cost_info, currency_pref)
-            st.markdown(f'<div class="msg-timestamp"><span>{now_ai}</span>{cost_tag}</div>', unsafe_allow_html=True)
-
-            if show_sources and sources:
-                render_sources(sources)
-            render_trace(trace, cost_info, user_role)
-
         except Exception as e:
             err_msg = str(e)
             if "429" in err_msg:
-                response_text = "⏳ Too many requests right now. Please wait a few seconds and try again."
+                response_text = "Rate limit reached right now. Please wait a few seconds and retry."
             elif "401" in err_msg or "403" in err_msg:
-                response_text = "🔒 Authorization failed for this document or endpoint."
+                response_text = "Authorization failed for this workspace endpoint."
             else:
-                response_text = f"❌ Request failed: {err_msg}"
+                response_text = f"Request failed: {err_msg}"
             sources = []
             trace = {}
             cost_info = {}
             now_ai = ts()
-            st.error(response_text)
 
-    # Save to history
-    st.session_state.messages.append({
-        "role": "assistant",
-        "content": response_text,
-        "sources": sources,
-        "trace": trace,
-        "cost_info": cost_info,
-        "time": now_ai,
-    })
+    st.session_state.messages.append(
+        {
+            "role": "assistant",
+            "content": response_text,
+            "sources": sources,
+            "trace": trace,
+            "cost_info": cost_info,
+            "time": now_ai,
+        }
+    )
     st.session_state.chat_history = (
         st.session_state.chat_history + [(prompt, response_text)]
     )[-10:]
+    st.rerun()

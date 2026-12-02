@@ -33,15 +33,17 @@ class HttpBackendClient:
         self.api_secret = api_secret
         self.timeout_seconds = timeout_seconds
 
-    def _headers(self, user_role: str) -> Dict[str, str]:
+    def _headers(self, user_role: str, session_id: Optional[str] = None) -> Dict[str, str]:
         headers = {"X-User-Role": user_role}
         if self.api_secret:
             headers["X-API-Secret"] = self.api_secret
+        if session_id:
+            headers["X-Session-ID"] = session_id
         return headers
 
     def health_check(self) -> bool:
         try:
-            resp = httpx.get(f"{self.base_url}/health", timeout=2.0)
+            resp = httpx.get(f"{self.base_url}/health", timeout=5.0)
             return resp.status_code == 200
         except Exception:
             return False
@@ -50,7 +52,7 @@ class HttpBackendClient:
         resp = httpx.get(
             f"{self.base_url}/api/v1/documents",
             headers=self._headers(user_role),
-            timeout=15.0,
+            timeout=30.0,
         )
         resp.raise_for_status()
         return resp.json().get("documents", [])
@@ -62,6 +64,7 @@ class HttpBackendClient:
         classification: Optional[str],
         department: Optional[str],
         user_role: str,
+        status_callback: Optional[Any] = None,
     ) -> Dict[str, Any]:
         import time
 
@@ -72,13 +75,20 @@ class HttpBackendClient:
         if department:
             data["department"] = department
 
+        upload_timeout = httpx.Timeout(
+            connect=30.0,
+            read=self.timeout_seconds,
+            write=self.timeout_seconds,
+            pool=30.0,
+        )
+
         # Prefer non-blocking async ingestion + polling so large PDFs never hit proxy timeouts
         async_resp = httpx.post(
             f"{self.base_url}/api/v1/documents/ingest/async",
             headers=self._headers(user_role),
             files=files,
             data=data,
-            timeout=self.timeout_seconds,
+            timeout=upload_timeout,
         )
         if async_resp.status_code == 404:
             sync_resp = httpx.post(
@@ -86,7 +96,7 @@ class HttpBackendClient:
                 headers=self._headers(user_role),
                 files={"file": (filename, file_bytes)},
                 data=data,
-                timeout=self.timeout_seconds,
+                timeout=upload_timeout,
             )
             sync_resp.raise_for_status()
             return sync_resp.json()
@@ -96,16 +106,30 @@ class HttpBackendClient:
         job_id = job["job_id"]
 
         deadline = time.monotonic() + 600.0
+        transient_failures = 0
         while time.monotonic() < deadline:
-            time.sleep(2.0)
-            poll = httpx.get(
-                f"{self.base_url}/api/v1/documents/jobs/{job_id}",
-                headers=self._headers(user_role),
-                timeout=30.0,
-            )
-            poll.raise_for_status()
+            time.sleep(2.5)
+            try:
+                poll = httpx.get(
+                    f"{self.base_url}/api/v1/documents/jobs/{job_id}",
+                    headers=self._headers(user_role),
+                    timeout=45.0,
+                )
+                poll.raise_for_status()
+                transient_failures = 0
+            except (httpx.TimeoutException, httpx.TransportError):
+                transient_failures += 1
+                if transient_failures >= 5:
+                    raise
+                continue
+
             job_state = poll.json()
             status_val = job_state.get("status")
+            if status_callback is not None and status_val:
+                try:
+                    status_callback(status_val)
+                except Exception:
+                    pass
             if status_val == "completed":
                 return job_state
             if status_val == "failed":
@@ -133,7 +157,7 @@ class HttpBackendClient:
         with httpx.stream(
             "POST",
             f"{self.base_url}/api/v1/chat/stream",
-            headers=self._headers(user_role),
+            headers=self._headers(user_role, session_id=session_id),
             json=payload,
             timeout=self.timeout_seconds,
         ) as response:
@@ -185,7 +209,13 @@ class LocalBackendClient:
         classification: Optional[str],
         department: Optional[str],
         user_role: str,
+        status_callback: Optional[Any] = None,
     ) -> Dict[str, Any]:
+        if status_callback is not None:
+            try:
+                status_callback("processing")
+            except Exception:
+                pass
         suffix = os.path.splitext(filename)[1] or ".pdf"
         tmp_path = ""
         try:

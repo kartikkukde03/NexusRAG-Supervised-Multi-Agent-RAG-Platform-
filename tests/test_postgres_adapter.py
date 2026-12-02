@@ -207,6 +207,56 @@ class TestPostgresAdapter(unittest.TestCase):
                 self.assertIsNone(store._reranker)
                 self.assertEqual(store.query("test", filename="doc.pdf", top_k=3), [])
 
+    def test_postgres_streaming_pdf_batched_ingestion(self):
+        import tempfile
+        from pathlib import Path
+        import pymupdf
+
+        fake_cur = _FakeCursor()
+        fake_conn = _FakeConnection(fake_cur)
+        inserted_batches = []
+
+        def _capture_execute_values(cur, sql, rows, **kwargs):
+            inserted_batches.append(list(rows))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pdf_path = Path(tmpdir) / "multi_page.pdf"
+            pdf = pymupdf.open()
+            for page_num in range(1, 18):
+                page = pdf.new_page()
+                page.insert_text(
+                    (50, 50),
+                    f"Section {page_num}: Zoning rule and setback specification for sector {page_num}. " * 3,
+                )
+            pdf.save(pdf_path)
+            pdf.close()
+
+            with patch("psycopg2.connect", return_value=fake_conn), patch(
+                "psycopg2.extras.execute_values", side_effect=_capture_execute_values
+            ):
+                store = PostgresVectorStore(
+                    database_url="postgresql://postgres.ref:pw@aws-0-us-east-1.pooler.supabase.com:5432/postgres",
+                    model=_FakeEmbeddingModel(),
+                    enable_reranker=False,
+                    initialize_schema=False,
+                )
+                total = store.ingest_pdf_batched(
+                    str(pdf_path),
+                    filename="multi_page.pdf",
+                    classification="internal",
+                    page_batch_size=5,
+                    embed_batch_size=4,
+                )
+
+        all_rows = [row for batch in inserted_batches for row in batch]
+        self.assertEqual(total, len(all_rows))
+        self.assertGreaterEqual(total, 17)
+        self.assertGreater(len(inserted_batches), 1)
+        self.assertEqual([r[2] for r in all_rows], list(range(total)))
+        self.assertTrue(all(r[1] == "multi_page.pdf" for r in all_rows))
+        self.assertTrue(all(r[6] == "internal" for r in all_rows))
+        self.assertTrue(any("DELETE FROM document_chunks" in sql for sql, _ in fake_cur.executed))
+
 
 if __name__ == "__main__":
     unittest.main()

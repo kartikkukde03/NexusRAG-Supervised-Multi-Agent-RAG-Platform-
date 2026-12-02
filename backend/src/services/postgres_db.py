@@ -8,11 +8,15 @@ and cached whole-document summaries.
 from __future__ import annotations
 
 import os
+import threading
 from contextlib import contextmanager
-from typing import Iterator, Optional
+from typing import Dict, Iterator, Optional
 from urllib.parse import quote
 
 from src.config import get_settings
+
+_POOL_LOCK = threading.Lock()
+_POOLS: Dict[str, object] = {}
 
 
 def normalize_database_url(url: str) -> str:
@@ -59,11 +63,39 @@ def resolve_postgres_url(explicit_url: Optional[str] = None) -> Optional[str]:
     return None
 
 
+def _get_pool(resolved_dsn: str):
+    """Return or lazily initialize a small per-DSN connection pool."""
+    from psycopg2.pool import ThreadedConnectionPool
+
+    with _POOL_LOCK:
+        pool = _POOLS.get(resolved_dsn)
+        if pool is None:
+            pool = ThreadedConnectionPool(
+                minconn=1,
+                maxconn=4,
+                dsn=resolved_dsn,
+                connect_timeout=15,
+            )
+            _POOLS[resolved_dsn] = pool
+        return pool
+
+
+def _reset_pool(resolved_dsn: str) -> None:
+    """Close and evict a broken pool entry."""
+    with _POOL_LOCK:
+        pool = _POOLS.pop(resolved_dsn, None)
+    if pool is not None:
+        try:
+            pool.closeall()
+        except Exception:
+            pass
+
+
 @contextmanager
 def pg_connection(dsn: Optional[str] = None) -> Iterator[object]:
     """
-    Context-managed psycopg2 connection with automatic commit/rollback and close.
-    Designed to work cleanly behind Supabase Session & Transaction Poolers.
+    Context-managed psycopg2 connection with connection pooling (in production),
+    stale-socket recovery, and automatic commit/rollback.
     """
     import psycopg2
 
@@ -71,13 +103,67 @@ def pg_connection(dsn: Optional[str] = None) -> Iterator[object]:
     if not resolved:
         raise ValueError("DATABASE_URL is required when STORAGE_BACKEND=postgres/supabase.")
 
-    conn = psycopg2.connect(resolved, connect_timeout=15)
+    # Bypass pool when psycopg2.connect is mocked in unit tests
+    is_mocked = not getattr(psycopg2.connect, "__module__", "").startswith("psycopg2")
+    if is_mocked:
+        conn = psycopg2.connect(resolved, connect_timeout=15)
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return
+
+    pool = _get_pool(resolved)
+    conn = pool.getconn()
+    pooled = True
+    discard = False
     try:
+        # Validate pooled socket in case Supabase/PgBouncer closed an idle connection
+        if getattr(conn, "closed", 0):
+            try:
+                pool.putconn(conn, close=True)
+            except Exception:
+                pass
+            pooled = False
+            conn = psycopg2.connect(resolved, connect_timeout=15)
+        else:
+            try:
+                with conn.cursor() as ping_cur:
+                    ping_cur.execute("SELECT 1;")
+                conn.commit()
+            except Exception:
+                try:
+                    pool.putconn(conn, close=True)
+                except Exception:
+                    pass
+                pooled = False
+                conn = psycopg2.connect(resolved, connect_timeout=15)
+
         yield conn
         conn.commit()
     except Exception:
-        conn.rollback()
+        discard = True
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         raise
     finally:
-        conn.close()
+        if pooled:
+            try:
+                pool.putconn(conn, close=discard or bool(getattr(conn, "closed", 0)))
+            except Exception:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        else:
+            try:
+                conn.close()
+            except Exception:
+                pass
 

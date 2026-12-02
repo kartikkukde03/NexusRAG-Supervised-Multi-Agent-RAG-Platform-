@@ -130,11 +130,136 @@ class PostgresVectorStore:
 
     # ── Ingestion & File Management ────────────────────────────────────────────
 
-    def build_from_documents(self, documents: List[Any], filename: str = "unknown") -> int:
-        """Chunk, embed, and atomically upsert all chunks for `filename` into Postgres in low-RAM batches."""
+    def _insert_chunk_batch(
+        self,
+        emb_pipe: EmbeddingPipeline,
+        batch_chunks: List[Any],
+        filename: str,
+        start_index: int,
+    ) -> int:
+        """Embed one small chunk batch outside Postgres, then persist in a brief transaction."""
         import gc
         from psycopg2.extras import execute_values
 
+        batch_embeddings = emb_pipe.embed_chunks(batch_chunks)
+        rows = []
+        for offset, (chunk, emb) in enumerate(zip(batch_chunks, batch_embeddings)):
+            idx = start_index + offset
+            meta = {
+                key: normalize_content_type(value) if key == "content_type" else value
+                for key, value in chunk.metadata.items()
+                if isinstance(value, (str, int, float, bool))
+            }
+            meta["filename"] = filename
+            meta["chunk_index"] = idx
+            chunk_id = f"{filename}::chunk-{idx}"
+            rows.append(
+                (
+                    chunk_id,
+                    filename,
+                    idx,
+                    meta.get("page_number"),
+                    meta.get("section"),
+                    normalize_content_type(meta.get("content_type", "text")),
+                    str(meta.get("classification", "public")).lower(),
+                    chunk.page_content,
+                    json.dumps(meta, ensure_ascii=False),
+                    _format_vector_literal(emb.tolist()),
+                )
+            )
+
+        with pg_connection(self.database_url) as conn:
+            with conn.cursor() as cur:
+                execute_values(
+                    cur,
+                    """
+                    INSERT INTO document_chunks (
+                        id, filename, chunk_index, page_number, section,
+                        content_type, classification, content, metadata_json, embedding
+                    ) VALUES %s
+                    """,
+                    rows,
+                    template="(%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::vector)",
+                    page_size=len(rows) or 1,
+                )
+
+        inserted = len(rows)
+        del batch_embeddings, rows
+        gc.collect()
+        return inserted
+
+    @staticmethod
+    def _stamp_document_metadata(
+        documents: List[Any],
+        filename: str,
+        classification: str,
+    ) -> None:
+        for document in documents:
+            document.metadata["filename"] = filename
+            document.metadata["source"] = filename
+            document.metadata["classification"] = classification
+            table_context = document.metadata.get("table_context")
+            if table_context:
+                context_lines = table_context.splitlines()
+                if context_lines and context_lines[0].startswith("Document: "):
+                    context_lines[0] = f"Document: {filename}"
+                document.metadata["table_context"] = "\n".join(context_lines)
+
+    def ingest_pdf_batched(
+        self,
+        pdf_path: str,
+        filename: str,
+        classification: str,
+        page_batch_size: int = 8,
+        embed_batch_size: int = 40,
+    ) -> int:
+        """
+        Stream PDF extraction, chunking, embedding, and DB persistence in small
+        page windows to keep peak memory well under 512MB.
+        """
+        import gc
+        from pathlib import Path
+        from src.retrieval.data_loader import iter_pdf_document_batches
+
+        emb_pipe = EmbeddingPipeline(
+            model_name=self.embedding_model_name,
+            chunk_size=self.chunk_size,
+            chunk_overlap=self.chunk_overlap,
+            model=self.model,
+        )
+
+        self.delete_by_filename(filename)
+        total_chunks = 0
+        try:
+            for doc_batch in iter_pdf_document_batches(Path(pdf_path), batch_pages=page_batch_size):
+                self._stamp_document_metadata(doc_batch, filename, classification)
+                chunks = emb_pipe.chunk_documents(doc_batch)
+                del doc_batch
+                for start in range(0, len(chunks), embed_batch_size):
+                    sub_batch = chunks[start:start + embed_batch_size]
+                    total_chunks += self._insert_chunk_batch(
+                        emb_pipe,
+                        sub_batch,
+                        filename=filename,
+                        start_index=total_chunks,
+                    )
+                del chunks
+                gc.collect()
+        except Exception:
+            try:
+                self.delete_by_filename(filename)
+            except Exception:
+                pass
+            raise
+
+        if total_chunks == 0:
+            raise ValueError(f"Could not extract any indexable text from '{filename}'.")
+
+        print(f"[PostgresVectorStore] Stream-stored {total_chunks} chunks for '{filename}'.")
+        return total_chunks
+
+    def build_from_documents(self, documents: List[Any], filename: str = "unknown") -> int:
+        """Chunk, embed, and atomically upsert all chunks for `filename` into Postgres in low-RAM batches."""
         emb_pipe = EmbeddingPipeline(
             model_name=self.embedding_model_name,
             chunk_size=self.chunk_size,
@@ -146,55 +271,24 @@ class PostgresVectorStore:
             raise ValueError(f"No indexable text was extracted from '{filename}'.")
 
         total_chunks = len(chunks)
-        batch_size = 100
-
-        with pg_connection(self.database_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute("DELETE FROM document_chunks WHERE filename = %s;", (filename,))
-
-                for start in range(0, total_chunks, batch_size):
-                    batch_chunks = chunks[start:start + batch_size]
-                    batch_embeddings = emb_pipe.embed_chunks(batch_chunks)
-                    rows = []
-                    for offset, (chunk, emb) in enumerate(zip(batch_chunks, batch_embeddings)):
-                        idx = start + offset
-                        meta = {
-                            key: normalize_content_type(value) if key == "content_type" else value
-                            for key, value in chunk.metadata.items()
-                            if isinstance(value, (str, int, float, bool))
-                        }
-                        meta["filename"] = filename
-                        meta["chunk_index"] = idx
-                        chunk_id = f"{filename}::chunk-{idx}"
-                        rows.append(
-                            (
-                                chunk_id,
-                                filename,
-                                idx,
-                                meta.get("page_number"),
-                                meta.get("section"),
-                                normalize_content_type(meta.get("content_type", "text")),
-                                str(meta.get("classification", "public")).lower(),
-                                chunk.page_content,
-                                json.dumps(meta, ensure_ascii=False),
-                                _format_vector_literal(emb.tolist()),
-                            )
-                        )
-
-                    execute_values(
-                        cur,
-                        """
-                        INSERT INTO document_chunks (
-                            id, filename, chunk_index, page_number, section,
-                            content_type, classification, content, metadata_json, embedding
-                        ) VALUES %s
-                        """,
-                        rows,
-                        template="(%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::vector)",
-                        page_size=batch_size,
-                    )
-                    del batch_chunks, batch_embeddings, rows
-                    gc.collect()
+        batch_size = 40
+        self.delete_by_filename(filename)
+        try:
+            inserted_so_far = 0
+            for start in range(0, total_chunks, batch_size):
+                batch_chunks = chunks[start:start + batch_size]
+                inserted_so_far += self._insert_chunk_batch(
+                    emb_pipe,
+                    batch_chunks,
+                    filename=filename,
+                    start_index=inserted_so_far,
+                )
+        except Exception:
+            try:
+                self.delete_by_filename(filename)
+            except Exception:
+                pass
+            raise
 
         print(f"[PostgresVectorStore] Stored {total_chunks} chunks for '{filename}'.")
         return total_chunks
@@ -290,22 +384,26 @@ class PostgresVectorStore:
         if not neighbor_pairs:
             return primary
 
+        score_map = {(fname, n_idx): parent_score for fname, n_idx, parent_score in neighbor_pairs}
+        unique_pairs = list(score_map.keys())
+        where_expr = " OR ".join("(filename = %s AND chunk_index = %s)" for _ in unique_pairs)
+        params = [val for fname, n_idx in unique_pairs for val in (fname, n_idx)]
+
         with pg_connection(self.database_url) as conn:
             with conn.cursor() as cur:
-                for fname, n_idx, parent_score in neighbor_pairs:
-                    cur.execute(
-                        """
-                        SELECT id, filename, chunk_index, page_number, section,
-                               content_type, classification, content, metadata_json
-                        FROM document_chunks
-                        WHERE filename = %s AND chunk_index = %s
-                        LIMIT 1;
-                        """,
-                        (fname, n_idx),
-                    )
-                    row = cur.fetchone()
-                    if row and row[0] not in seen_ids:
+                cur.execute(
+                    f"""
+                    SELECT id, filename, chunk_index, page_number, section,
+                           content_type, classification, content, metadata_json
+                    FROM document_chunks
+                    WHERE {where_expr};
+                    """,
+                    params,
+                )
+                for row in cur.fetchall():
+                    if row[0] not in seen_ids:
                         seen_ids.add(row[0])
+                        parent_score = score_map.get((row[1], row[2]), 0.0)
                         supplemental.append(
                             self._row_to_chunk(*row, extra={"rerank_score": parent_score})
                         )

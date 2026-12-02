@@ -383,9 +383,18 @@ class ChatService:
         )
         print(f"[RAGPipeline] Ingesting: {filename} (Classification: {doc_class}, Dept: {department or 'inferred'})")
 
+        ext = os.path.splitext(file_path)[1].lower()
+        if ext == ".pdf" and hasattr(self.vectorstore, "ingest_pdf_batched"):
+            count = self.vectorstore.ingest_pdf_batched(
+                file_path,
+                filename=filename,
+                classification=doc_class,
+            )
+            self.ingested_filename = filename
+            self.chunk_count = count
+            return count
 
         tmp_dir = tempfile.mkdtemp(prefix="rag_upload_")
-        ext = os.path.splitext(file_path)[1].lower()
         dest_path = os.path.join(tmp_dir, f"uploaded{ext}")
         shutil.copy2(file_path, dest_path)
 

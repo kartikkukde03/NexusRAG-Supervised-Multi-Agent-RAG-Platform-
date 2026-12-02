@@ -10,6 +10,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
       - key: STORAGE_BACKEND
         value: supabase
       - key: EMBEDDING_PROVIDER

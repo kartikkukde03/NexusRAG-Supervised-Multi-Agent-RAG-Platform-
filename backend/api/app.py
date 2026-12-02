@@ -9,6 +9,7 @@ React / Next.js tomorrow) via versioned REST endpoints and Server-Sent Events (S
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import os
 import queue
@@ -139,9 +140,9 @@ def create_app(
     # ── Health & Readiness ─────────────────────────────────────────────────────
 
     @app.get("/health", response_model=HealthResponse, tags=["ops"])
-    def health_check(service: ChatService = Depends(get_chat_service)) -> HealthResponse:
-        files = service.previously_ingested_files()
-        return HealthResponse(status="ok", ready=True, documents_indexed=len(files))
+    def health_check(request: Request) -> HealthResponse:
+        ready = getattr(request.app.state, "chat_service", None) is not None
+        return HealthResponse(status="ok", ready=ready, documents_indexed=0)
 
     @app.get("/ready", response_model=HealthResponse, tags=["ops"])
     def readiness_check(service: ChatService = Depends(get_chat_service)) -> HealthResponse:
@@ -160,6 +161,7 @@ def create_app(
 
     ingest_jobs: dict[str, dict] = {}
     jobs_lock = threading.Lock()
+    ingest_semaphore = threading.Semaphore(1)
 
     @app.post(
         "/api/v1/documents/ingest",
@@ -234,34 +236,36 @@ def create_app(
             ingest_jobs[job_id] = job_record
 
         def _run_job() -> None:
-            with jobs_lock:
-                ingest_jobs[job_id]["status"] = "processing"
             try:
-                count = service.ingest(
-                    tmp_path,
-                    filename=filename,
-                    classification=classification,
-                    department=department,
-                )
-                records = {
-                    r["filename"]: r for r in service.list_documents_metadata(user_role="admin")
-                }
-                rec = records.get(filename, {})
-                with jobs_lock:
-                    ingest_jobs[job_id].update(
-                        {
-                            "status": "completed",
-                            "chunk_count": count,
-                            "classification": rec.get("classification", classification or "public"),
-                            "department": rec.get("department", department or "general"),
-                        }
+                with ingest_semaphore:
+                    with jobs_lock:
+                        ingest_jobs[job_id]["status"] = "processing"
+                    count = service.ingest(
+                        tmp_path,
+                        filename=filename,
+                        classification=classification,
+                        department=department,
                     )
+                    records = {
+                        r["filename"]: r for r in service.list_documents_metadata(user_role="admin")
+                    }
+                    rec = records.get(filename, {})
+                    with jobs_lock:
+                        ingest_jobs[job_id].update(
+                            {
+                                "status": "completed",
+                                "chunk_count": count,
+                                "classification": rec.get("classification", classification or "public"),
+                                "department": rec.get("department", department or "general"),
+                            }
+                        )
             except Exception as exc:
                 with jobs_lock:
                     ingest_jobs[job_id].update({"status": "failed", "error": str(exc)})
             finally:
                 if tmp_path and os.path.exists(tmp_path):
                     os.unlink(tmp_path)
+                gc.collect()
 
         threading.Thread(target=_run_job, daemon=True).start()
         return IngestionJobResponse(**job_record)
