@@ -131,7 +131,10 @@ class PostgresVectorStore:
     # ── Ingestion & File Management ────────────────────────────────────────────
 
     def build_from_documents(self, documents: List[Any], filename: str = "unknown") -> int:
-        """Chunk, embed, and atomically upsert all chunks for `filename` into Postgres."""
+        """Chunk, embed, and atomically upsert all chunks for `filename` into Postgres in low-RAM batches."""
+        import gc
+        from psycopg2.extras import execute_values
+
         emb_pipe = EmbeddingPipeline(
             model_name=self.embedding_model_name,
             chunk_size=self.chunk_size,
@@ -142,52 +145,59 @@ class PostgresVectorStore:
         if not chunks:
             raise ValueError(f"No indexable text was extracted from '{filename}'.")
 
-        embeddings = emb_pipe.embed_chunks(chunks)
-        rows = []
-        for idx, (chunk, emb) in enumerate(zip(chunks, embeddings)):
-            meta = {
-                key: normalize_content_type(value) if key == "content_type" else value
-                for key, value in chunk.metadata.items()
-                if isinstance(value, (str, int, float, bool))
-            }
-            meta["filename"] = filename
-            meta["chunk_index"] = idx
-            chunk_id = f"{filename}::chunk-{idx}"
-            rows.append(
-                (
-                    chunk_id,
-                    filename,
-                    idx,
-                    meta.get("page_number"),
-                    meta.get("section"),
-                    normalize_content_type(meta.get("content_type", "text")),
-                    str(meta.get("classification", "public")).lower(),
-                    chunk.page_content,
-                    json.dumps(meta, ensure_ascii=False),
-                    _format_vector_literal(emb.tolist()),
-                )
-            )
-
-        from psycopg2.extras import execute_values
+        total_chunks = len(chunks)
+        batch_size = 100
 
         with pg_connection(self.database_url) as conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM document_chunks WHERE filename = %s;", (filename,))
-                execute_values(
-                    cur,
-                    """
-                    INSERT INTO document_chunks (
-                        id, filename, chunk_index, page_number, section,
-                        content_type, classification, content, metadata_json, embedding
-                    ) VALUES %s
-                    """,
-                    rows,
-                    template="(%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::vector)",
-                    page_size=200,
-                )
 
-        print(f"[PostgresVectorStore] Stored {len(rows)} chunks for '{filename}'.")
-        return len(rows)
+                for start in range(0, total_chunks, batch_size):
+                    batch_chunks = chunks[start:start + batch_size]
+                    batch_embeddings = emb_pipe.embed_chunks(batch_chunks)
+                    rows = []
+                    for offset, (chunk, emb) in enumerate(zip(batch_chunks, batch_embeddings)):
+                        idx = start + offset
+                        meta = {
+                            key: normalize_content_type(value) if key == "content_type" else value
+                            for key, value in chunk.metadata.items()
+                            if isinstance(value, (str, int, float, bool))
+                        }
+                        meta["filename"] = filename
+                        meta["chunk_index"] = idx
+                        chunk_id = f"{filename}::chunk-{idx}"
+                        rows.append(
+                            (
+                                chunk_id,
+                                filename,
+                                idx,
+                                meta.get("page_number"),
+                                meta.get("section"),
+                                normalize_content_type(meta.get("content_type", "text")),
+                                str(meta.get("classification", "public")).lower(),
+                                chunk.page_content,
+                                json.dumps(meta, ensure_ascii=False),
+                                _format_vector_literal(emb.tolist()),
+                            )
+                        )
+
+                    execute_values(
+                        cur,
+                        """
+                        INSERT INTO document_chunks (
+                            id, filename, chunk_index, page_number, section,
+                            content_type, classification, content, metadata_json, embedding
+                        ) VALUES %s
+                        """,
+                        rows,
+                        template="(%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::vector)",
+                        page_size=batch_size,
+                    )
+                    del batch_chunks, batch_embeddings, rows
+                    gc.collect()
+
+        print(f"[PostgresVectorStore] Stored {total_chunks} chunks for '{filename}'.")
+        return total_chunks
 
     def delete_by_filename(self, filename: str) -> None:
         with pg_connection(self.database_url) as conn:

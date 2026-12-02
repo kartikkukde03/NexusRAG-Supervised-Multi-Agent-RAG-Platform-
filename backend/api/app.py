@@ -140,15 +140,20 @@ def create_app(
         max_bytes = settings.max_upload_mb * 1024 * 1024
         tmp_path = ""
         try:
-            content = await file.read()
-            if len(content) > max_bytes:
-                raise HTTPException(
-                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                    detail=f"File exceeds {settings.max_upload_mb} MB upload limit.",
-                )
+            total_bytes = 0
             with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                tmp.write(content)
                 tmp_path = tmp.name
+                while True:
+                    chunk = await file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+                    if total_bytes > max_bytes:
+                        raise HTTPException(
+                            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                            detail=f"File exceeds {settings.max_upload_mb} MB upload limit.",
+                        )
+                    tmp.write(chunk)
 
             chunk_count = await run_in_threadpool(
                 service.ingest,
