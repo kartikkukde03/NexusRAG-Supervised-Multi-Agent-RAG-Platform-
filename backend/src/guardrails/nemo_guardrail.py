@@ -20,7 +20,6 @@ import os
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-import nest_asyncio
 from dotenv import load_dotenv
 
 from config.guardrails.actions import (
@@ -35,8 +34,9 @@ from config.guardrails.actions import (
 load_dotenv()
 logger = logging.getLogger(__name__)
 
-# Enable nested event loops for Windows & Streamlit compatibility
+# Enable nested event loops when nest_asyncio is available (optional in lite mode)
 try:
+    import nest_asyncio
     nest_asyncio.apply()
 except Exception:
     pass

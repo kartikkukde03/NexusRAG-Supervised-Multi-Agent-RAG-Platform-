@@ -165,9 +165,23 @@ class TestPostgresAdapter(unittest.TestCase):
         fake_client = MagicMock()
         fake_client.embed_documents.return_value = [[0.2] * 384]
 
-        with patch.dict(sys.modules, {"sentence_transformers": None, "chromadb": None}), patch(
+        with patch.dict(
+            sys.modules,
+            {
+                "sentence_transformers": None,
+                "chromadb": None,
+                "nest_asyncio": None,
+                "nemoguardrails": None,
+            },
+        ), patch(
             "langchain_google_genai.GoogleGenerativeAIEmbeddings", return_value=fake_client
         ):
+            import importlib
+            import src.guardrails.nemo_guardrail as ng_mod
+            importlib.reload(ng_mod)
+            from api.app import create_app
+
+            self.assertIsNotNone(create_app)
             gem = GeminiEmbeddingModel(api_key="test-key", output_dimensionality=384)
             arr = gem.encode(["hello world"])
             self.assertEqual(arr.shape, (1, 384))
