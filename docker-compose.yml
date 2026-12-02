@@ -30,6 +30,7 @@ services:
     environment:
       - API_BASE_URL=http://api:8000
       - USE_API_BACKEND=true
+      - API_AUTH_SECRET=${API_AUTH_SECRET:-}
     depends_on:
       api:
         condition: service_healthy
