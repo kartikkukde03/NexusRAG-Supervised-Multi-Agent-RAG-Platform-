@@ -2,19 +2,13 @@
 src/retrieval/
 
 Document ingestion, chunking, embedding, storage, and hybrid search.
-
-Modules:
-  - document_store.py  — ChromaDB persistence & SQLite BM25 synchronization
-  - hybrid_search.py   — Dense + BM25 reciprocal rank fusion & cross-encoder reranking
-  - data_loader.py     — Document loading (PDF, DOCX, etc.) & table parsing
-  - embeddings.py      — Chunking & embedding pipeline
+Uses lazy attribute imports (PEP 562) so lightweight Postgres/Gemini API
+deployments do not pull in chromadb or PyTorch unless ChromaVectorStore is used.
 """
 
-from src.retrieval.document_store import DocumentStore
-from src.retrieval.hybrid_search import HybridSearchEngine
-from src.retrieval.data_loader import load_all_documents
-from src.retrieval.embeddings import EmbeddingPipeline
-from src.retrieval.chroma_vectorstore import ChromaVectorStore
+from __future__ import annotations
+
+from typing import Any
 
 __all__ = [
     "DocumentStore",
@@ -22,4 +16,27 @@ __all__ = [
     "load_all_documents",
     "EmbeddingPipeline",
     "ChromaVectorStore",
+    "PostgresVectorStore",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    if name == "DocumentStore":
+        from src.retrieval.document_store import DocumentStore
+        return DocumentStore
+    if name == "HybridSearchEngine":
+        from src.retrieval.hybrid_search import HybridSearchEngine
+        return HybridSearchEngine
+    if name == "load_all_documents":
+        from src.retrieval.data_loader import load_all_documents
+        return load_all_documents
+    if name == "EmbeddingPipeline":
+        from src.retrieval.embeddings import EmbeddingPipeline
+        return EmbeddingPipeline
+    if name == "ChromaVectorStore":
+        from src.retrieval.chroma_vectorstore import ChromaVectorStore
+        return ChromaVectorStore
+    if name == "PostgresVectorStore":
+        from src.retrieval.postgres_vectorstore import PostgresVectorStore
+        return PostgresVectorStore
+    raise AttributeError(f"module 'src.retrieval' has no attribute {name!r}")

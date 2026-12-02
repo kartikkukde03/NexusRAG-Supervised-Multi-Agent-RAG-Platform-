@@ -32,8 +32,12 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2
 
     # ── Retrieval & Chunking ───────────────────────────────────────────────────
+    embedding_provider: str = "local"  # "local" (SentenceTransformer) | "gemini" (API, low-RAM)
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    gemini_embedding_model: str = "models/gemini-embedding-001"
+    embedding_dim: int = 384
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    enable_reranker: bool = True
     chunk_size: int = 1000
     chunk_overlap: int = 200
     top_k: int = 10

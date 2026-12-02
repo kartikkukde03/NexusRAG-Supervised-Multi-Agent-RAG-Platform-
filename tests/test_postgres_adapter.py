@@ -158,6 +158,33 @@ class TestPostgresAdapter(unittest.TestCase):
             self.assertEqual(len(inserted_rows), 2)
             self.assertEqual(inserted_rows[0][1], "code.pdf")
 
+    def test_lite_mode_gemini_embeddings_works_without_torch_or_chromadb(self):
+        import sys
+        from src.retrieval.embeddings import GeminiEmbeddingModel
+
+        fake_client = MagicMock()
+        fake_client.embed_documents.return_value = [[0.2] * 384]
+
+        with patch.dict(sys.modules, {"sentence_transformers": None, "chromadb": None}), patch(
+            "langchain_google_genai.GoogleGenerativeAIEmbeddings", return_value=fake_client
+        ):
+            gem = GeminiEmbeddingModel(api_key="test-key", output_dimensionality=384)
+            arr = gem.encode(["hello world"])
+            self.assertEqual(arr.shape, (1, 384))
+
+            fake_cur = _FakeCursor(fetchall_queue=[[], []])
+            fake_conn = _FakeConnection(fake_cur)
+            with patch("psycopg2.connect", return_value=fake_conn):
+                store = PostgresVectorStore(
+                    database_url="postgresql://postgres.ref:pw@aws-0-us-east-1.pooler.supabase.com:5432/postgres",
+                    embedding_provider="gemini",
+                    gemini_api_key="test-key",
+                    enable_reranker=False,
+                    initialize_schema=False,
+                )
+                self.assertIsNone(store._reranker)
+                self.assertEqual(store.query("test", filename="doc.pdf", top_k=3), [])
+
 
 if __name__ == "__main__":
     unittest.main()

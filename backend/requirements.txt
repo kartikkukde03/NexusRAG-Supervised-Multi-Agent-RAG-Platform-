@@ -4,7 +4,6 @@ langchain-community
 pypdf
 pymupdf
 sentence-transformers
-faiss-cpu
 chromadb
 langchain-groq
 python-dotenv
@@ -20,4 +19,3 @@ uvicorn[standard]>=0.30.0
 httpx>=0.27.0
 pydantic-settings>=2.2.0
 python-multipart>=0.0.9
-

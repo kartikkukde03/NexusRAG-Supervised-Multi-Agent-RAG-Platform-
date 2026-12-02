@@ -21,7 +21,7 @@ RUN python -c "from sentence_transformers import SentenceTransformer, CrossEncod
 
 COPY . .
 
-EXPOSE 8000 7860
+EXPOSE 8000
 
 CMD ["sh", "-c", "uvicorn api.app:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
 

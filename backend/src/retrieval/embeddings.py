@@ -1,10 +1,50 @@
-from typing import List, Any
+from typing import Any, List, Optional
 
 import numpy as np
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from sentence_transformers import SentenceTransformer
 
 from src.retrieval.data_loader import load_all_documents
+
+
+def normalize_content_type(value: Any) -> str:
+    """Canonicalize legacy content labels to the text/table contract used by the app."""
+    normalized = str(value or "").strip().lower()
+    if normalized == "table":
+        return "table"
+    return "text"
+
+
+class GeminiEmbeddingModel:
+    """
+    Lightweight API embedding adapter matching SentenceTransformer.encode()
+    so low-RAM deployments (e.g. Render 512MB Free) avoid loading PyTorch locally.
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "models/gemini-embedding-001",
+        output_dimensionality: int = 384,
+    ):
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY is required when EMBEDDING_PROVIDER=gemini.")
+        from langchain_google_genai import GoogleGenerativeAIEmbeddings
+
+        self.model_name = model
+        self.output_dimensionality = output_dimensionality
+        self._client = GoogleGenerativeAIEmbeddings(
+            model=model,
+            google_api_key=api_key,
+            output_dimensionality=output_dimensionality,
+        )
+
+    def encode(self, texts: List[str], **kwargs) -> np.ndarray:
+        """Embed one or more strings into a 2D float32 numpy array."""
+        items = list(texts)
+        if not items:
+            return np.empty((0, self.output_dimensionality), dtype=np.float32)
+        vectors = self._client.embed_documents(items)
+        return np.array(vectors, dtype=np.float32)
 
 
 class EmbeddingPipeline:
@@ -13,11 +53,16 @@ class EmbeddingPipeline:
         model_name: str = "all-MiniLM-L6-v2",
         chunk_size: int = 1000,
         chunk_overlap: int = 200,
-        model: SentenceTransformer | None = None,
+        model: Optional[Any] = None,
     ):
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
-        self.model = model if model is not None else SentenceTransformer(model_name)
+        if model is not None:
+            self.model = model
+        else:
+            from sentence_transformers import SentenceTransformer
+
+            self.model = SentenceTransformer(model_name)
         print(f"[INFO] Loaded embedding model: {model_name}")
 
     @staticmethod

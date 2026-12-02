@@ -32,9 +32,7 @@ from langchain_groq import ChatGroq
 
 from src.config import Settings, get_settings
 from src.agents.contracts import AgentQueryResult
-from src.retrieval.document_store import DocumentStore
 from src.retrieval.data_loader import load_all_documents
-from src.retrieval.chroma_vectorstore import ChromaVectorStore
 from src.orchestration.graph import MultiAgentRAGGraph
 from src.services.citation_service import CitationService
 from src.services.table_service import TableService
@@ -125,8 +123,15 @@ class ChatService:
                 chunk_size=cfg.chunk_size,
                 chunk_overlap=cfg.chunk_overlap,
                 reranker_model=cfg.reranker_model,
+                embedding_dim=cfg.embedding_dim,
+                embedding_provider=cfg.embedding_provider,
+                gemini_api_key=gemini_api_key,
+                gemini_embedding_model=cfg.gemini_embedding_model,
+                enable_reranker=cfg.enable_reranker,
             )
         else:
+            from src.retrieval.chroma_vectorstore import ChromaVectorStore
+
             self.vectorstore = ChromaVectorStore(
                 persist_dir=cfg.vector_store_dir,
                 embedding_model=cfg.embedding_model,

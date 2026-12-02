@@ -1,0 +1,23 @@
+# Lightweight backend dependencies for 512MB RAM free cloud hosts (e.g. Render Free)
+# Uses Google Gemini Embedding API + Supabase pgvector (no local PyTorch or ChromaDB)
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic-settings>=2.2.0
+python-multipart>=0.0.9
+httpx>=0.27.0
+python-dotenv>=1.0.0
+numpy>=1.26.0
+
+langchain-core
+langchain-community
+langchain-text-splitters
+langchain-google-genai
+langchain-groq
+langgraph
+
+pypdf
+pymupdf
+docx2txt
+psycopg2-binary
+pgvector
+

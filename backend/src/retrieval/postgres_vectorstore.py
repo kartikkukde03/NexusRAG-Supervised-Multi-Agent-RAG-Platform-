@@ -16,11 +16,12 @@ import logging
 import re
 from typing import Any, Dict, List, Optional
 
-from sentence_transformers import SentenceTransformer
-
 from src.guardrails.nemo_guardrail import AccessControlGuardrail
-from src.retrieval.document_store import _normalize_content_type
-from src.retrieval.embeddings import EmbeddingPipeline
+from src.retrieval.embeddings import (
+    EmbeddingPipeline,
+    GeminiEmbeddingModel,
+    normalize_content_type,
+)
 from src.services.postgres_db import normalize_database_url, pg_connection
 
 logger = logging.getLogger(__name__)
@@ -49,8 +50,12 @@ class PostgresVectorStore:
         chunk_overlap: int = 200,
         reranker_model: str = RERANKER_MODEL,
         embedding_dim: int = EMBEDDING_DIM,
-        model: Optional[SentenceTransformer] = None,
+        model: Optional[Any] = None,
         initialize_schema: bool = True,
+        embedding_provider: str = "local",
+        gemini_api_key: str = "",
+        gemini_embedding_model: str = "models/gemini-embedding-001",
+        enable_reranker: bool = True,
     ):
         self.database_url = normalize_database_url(database_url)
         if not self.database_url:
@@ -61,17 +66,34 @@ class PostgresVectorStore:
         self.chunk_overlap = chunk_overlap
         self.reranker_model_name = reranker_model
         self.embedding_dim = embedding_dim
-        self.model = model if model is not None else SentenceTransformer(embedding_model)
+        self.embedding_provider = (embedding_provider or "local").strip().lower()
 
-        try:
-            from sentence_transformers import CrossEncoder
-            self._reranker = CrossEncoder(reranker_model)
-        except Exception:
-            self._reranker = None
+        if model is not None:
+            self.model = model
+        elif self.embedding_provider == "gemini":
+            self.model = GeminiEmbeddingModel(
+                api_key=gemini_api_key,
+                model=gemini_embedding_model,
+                output_dimensionality=embedding_dim,
+            )
+        else:
+            from sentence_transformers import SentenceTransformer
+
+            self.model = SentenceTransformer(embedding_model)
+
+        self._reranker = None
+        if enable_reranker and self.embedding_provider != "gemini":
+            try:
+                from sentence_transformers import CrossEncoder
+                self._reranker = CrossEncoder(reranker_model)
+            except Exception:
+                self._reranker = None
 
         if initialize_schema:
             self._ensure_schema()
-        print("[PostgresVectorStore] Ready (Supabase / PostgreSQL pgvector).")
+        print(
+            f"[PostgresVectorStore] Ready (pgvector | embeddings={self.embedding_provider})."
+        )
 
     def _ensure_schema(self) -> None:
         """Create pgvector extension, document_chunks table, HNSW vector index, and GIN FTS index."""
@@ -124,7 +146,7 @@ class PostgresVectorStore:
         rows = []
         for idx, (chunk, emb) in enumerate(zip(chunks, embeddings)):
             meta = {
-                key: _normalize_content_type(value) if key == "content_type" else value
+                key: normalize_content_type(value) if key == "content_type" else value
                 for key, value in chunk.metadata.items()
                 if isinstance(value, (str, int, float, bool))
             }
@@ -138,7 +160,7 @@ class PostgresVectorStore:
                     idx,
                     meta.get("page_number"),
                     meta.get("section"),
-                    _normalize_content_type(meta.get("content_type", "text")),
+                    normalize_content_type(meta.get("content_type", "text")),
                     str(meta.get("classification", "public")).lower(),
                     chunk.page_content,
                     json.dumps(meta, ensure_ascii=False),
@@ -215,7 +237,7 @@ class PostgresVectorStore:
             "chunk_index": chunk_index,
             "page_number": page_number,
             "section": section,
-            "content_type": _normalize_content_type(content_type),
+            "content_type": normalize_content_type(content_type),
             "classification": classification,
             "content": content,
             "_result_id": chunk_id,

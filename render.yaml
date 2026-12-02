@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: nexusrag-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements-lite.txt
+    startCommand: uvicorn api.app:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: ENABLE_RERANKER
+        value: "false"
+      - key: ENABLE_NEMO_GUARDRAILS
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: API_AUTH_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false
+
